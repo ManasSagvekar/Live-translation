@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Meeting Captions settings</title>
+    <link rel="stylesheet" href="../lib/ui.css" />
+    <link rel="stylesheet" href="options.css" />
+    <script type="module" src="options.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Meeting Captions settings</h1>
+      <p class="hint">Changes save as you make them. Speech and language changes apply the next time you start captions.</p>
+
+      <section>
+        <h2>Speech to text</h2>
+        <label class="choice"><input type="radio" name="provider" value="gladia" />
+          <span><b>Gladia</b><br /><span class="hint">Translates as it transcribes, so one key is enough. Does not tell speakers apart.</span></span></label>
+        <label class="choice"><input type="radio" name="provider" value="deepgram" />
+          <span><b>Deepgram Nova-3</b><br /><span class="hint">Labels each speaker. Translation uses Claude and needs an Anthropic key.</span></span></label>
+        <label class="text" data-provider="gladia">Gladia API key <input type="password" id="gladiaKey" autocomplete="off" spellcheck="false" /></label>
+        <label class="text" data-provider="deepgram">Deepgram API key <input type="password" id="deepgramKey" autocomplete="off" spellcheck="false" /></label>
+        <label class="check" data-provider="deepgram"><input type="checkbox" id="identifySpeakers" /> Label each speaker</label>
+      </section>
+
+      <section>
+        <h2>Languages you expect to hear</h2>
+        <p class="hint">The language is detected for each sentence. A short list is more accurate than a long one. Pick just one if the whole meeting is in that language.</p>
+        <div id="spoken"></div>
+        <p id="spoken-note" class="hint"></p>
+      </section>
+
+      <section>
+        <h2>Claude</h2>
+        <p class="hint">Writes meeting notes, and translates when Gladia does not.</p>
+        <label class="text">Anthropic API key <input type="password" id="anthropicKey" autocomplete="off" spellcheck="false" /></label>
+        <label class="text">Model for notes <input id="notesModel" spellcheck="false" /></label>
+        <label class="text">Model for translation <input id="translationModel" spellcheck="false" /></label>
+        <label class="check" data-provider="gladia"><input type="checkbox" id="translator" /> Translate with Claude instead of Gladia</label>
+      </section>
+
+      <section id="microphone">
+        <h2>Microphone</h2>
+        <p class="hint">Needed only if you want your own voice in the transcript. It is sent as a second audio channel, which Gladia bills as extra audio time.</p>
+        <p id="mic-state" role="status"></p>
+        <button id="allow-mic">Allow microphone</button>
+      </section>
+
+      <section>
+        <h2>Privacy</h2>
+        <label class="check"><input type="checkbox" id="rememberKeys" /> Remember my API keys after Chrome closes</label>
+        <p class="hint">Remembered keys are stored unencrypted in this Chrome profile, and so are transcripts. Use keys with a spending limit. Turn this off on a shared computer.</p>
+        <p class="hint">Meeting audio goes to the speech service you chose. Text goes to Anthropic when Claude translates or writes notes. Many places require everyone's consent before a conversation is recorded or transcribed.</p>
+      </section>
+    </main>
+  </body>
+</html>

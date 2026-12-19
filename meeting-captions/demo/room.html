@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<title>Demo call</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; grid-template-rows: auto 1fr auto; background: #16181d; color: #f2f3f5; font: 16px/1.5 system-ui, sans-serif; }
+  header, footer { padding: 12px 20px; background: #22252c; }
+  main { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 20px; padding: 20px; }
+  .tile { width: 220px; padding: 32px 0; text-align: center; border-radius: 12px; background: #2b2f38; outline: 3px solid transparent; }
+  .tile.speaking { outline-color: #ffd447; }
+  .tile b { display: block; font-size: 22px; }
+</style>
+<header>Demo: computer voices, no real people. No camera, account or outside meeting service is used.</header>
+<main>
+  <div class="tile" id="me"><b></b>this window</div>
+  <div class="tile" id="other" hidden><b></b>in the call</div>
+</main>
+<footer id="status" role="status">Waiting for the other person…</footer>
+<script type="module">
+  const query = new URLSearchParams(location.search);
+  const person = Number(query.get("person"));
+  const name = (p) => `Person ${p + 1}`;
+  const $ = (id) => document.getElementById(id);
+  document.title = `Demo call, ${name(person)}`;
+  $("me").firstChild.textContent = name(person);
+  $("other").firstChild.textContent = name(1 - person);
+
+  // The voice comes from a file, not a device, so there is no microphone or camera to fail.
+  const context = new AudioContext();
+  const voice = await context.decodeAudioData(await (await fetch(`/voice/${person}.wav`)).arrayBuffer());
+  const outgoing = context.createMediaStreamDestination();
+  // Like an open microphone in a quiet room. Without a source, Chrome sends nothing at all.
+  const quiet = new ConstantSourceNode(context, { offset: 0 });
+  quiet.connect(outgoing);
+  quiet.start();
+  const peer = new RTCPeerConnection();
+  peer.addTrack(outgoing.stream.getAudioTracks()[0], outgoing.stream);
+
+  const incoming = new Audio();
+  incoming.autoplay = true;
+  incoming.volume = Number(query.get("volume"));
+  let heardOther = false; // measured on arrival, because this window may be muted
+  const meter = (stream, tile, onSound) => {
+    const analyser = context.createAnalyser();
+    context.createMediaStreamSource(stream).connect(analyser);
+    const data = new Float32Array(analyser.fftSize);
+    let heard = 0;
+    setInterval(() => {
+      analyser.getFloatTimeDomainData(data);
+      if (data.some((v) => Math.abs(v) > 0.02)) {
+        heard = Date.now();
+        onSound?.();
+      }
+      tile.classList.toggle("speaking", Date.now() - heard < 300);
+    }, 100);
+  };
+  meter(outgoing.stream, $("me"));
+  peer.ontrack = ({ track }) => {
+    const stream = new MediaStream([track]);
+    incoming.srcObject = stream;
+    meter(stream, $("other"), () => (heardOther = true));
+  };
+  peer.onconnectionstatechange = () => {
+    const joined = peer.connectionState === "connected";
+    $("other").hidden = !joined;
+    $("status").textContent = joined ? "2 people in the call" : `Connection: ${peer.connectionState}`;
+  };
+
+  // Read by demo.mjs to prove that this person is in the call and hears the other.
+  window.callState = async () => {
+    const inbound = [...(await peer.getStats()).values()].find((s) => s.type === "inbound-rtp");
+    return { connection: peer.connectionState, packets: inbound?.packetsReceived ?? 0, heardOther };
+  };
+  window.speak = async () => {
+    await context.resume();
+    const source = new AudioBufferSourceNode(context, { buffer: voice });
+    source.connect(outgoing);
+    source.start();
+  };
+
+  const room = new WebSocket(`ws://${location.host}/room?person=${person}`);
+  const send = (message) => room.send(JSON.stringify(message));
+  const early = [];
+  peer.onicecandidate = ({ candidate }) => candidate && send({ candidate });
+  let work = Promise.resolve();
+  room.onmessage = ({ data }) => (work = work.then(() => receive(JSON.parse(data))).catch(console.error));
+  async function receive({ ready, description, candidate }) {
+    if (ready && person === 0) {
+      await peer.setLocalDescription();
+      send({ description: peer.localDescription });
+    } else if (description) {
+      await peer.setRemoteDescription(description);
+      for (const c of early.splice(0)) await peer.addIceCandidate(c);
+      if (description.type === "offer") {
+        await peer.setLocalDescription();
+        send({ description: peer.localDescription });
+      }
+    } else if (candidate) {
+      if (peer.remoteDescription) await peer.addIceCandidate(candidate);
+      else early.push(candidate);
+    }
+  }
+</script>
+</html>

@@ -1,0 +1,4 @@
+node_modules/
+demo-results/
+# The .gitignore above this folder skips every "lib" folder, but the extension needs this one.
+!extension/lib/

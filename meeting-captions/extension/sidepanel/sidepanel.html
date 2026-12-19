@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Meeting Captions</title>
+    <link rel="stylesheet" href="../lib/ui.css" />
+    <link rel="stylesheet" href="sidepanel.css" />
+    <script type="module" src="sidepanel.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="top">
+        <p id="status" role="status"><span class="dot"></span><span id="status-text">Ready</span></p>
+        <button id="settings" class="quiet">Settings</button>
+      </div>
+      <button id="toggle" class="primary">Start captions</button>
+      <div id="alert" class="alert" role="alert" hidden>
+        <p id="alert-text"></p>
+        <button id="alert-settings" class="quiet">Open Settings</button>
+      </div>
+      <div class="controls">
+        <label class="field">Translate to <select id="target"></select></label>
+        <div class="field">
+          <span id="size-label">Text size</span>
+          <span class="stepper" role="group" aria-labelledby="size-label">
+            <button id="smaller" aria-label="Smaller text">A−</button>
+            <output id="size"></output>
+            <button id="larger" aria-label="Larger text">A+</button>
+          </span>
+        </div>
+        <label class="check"><input type="checkbox" id="overlay" /> Show captions on the meeting page</label>
+        <label class="check"><input type="checkbox" id="mic" /> Caption my microphone too</label>
+        <p id="mic-note" class="hint" hidden>Your voice is captioned even while you are muted in the meeting.</p>
+      </div>
+    </header>
+
+    <nav>
+      <div role="tablist" aria-label="View">
+        <button role="tab" id="tab-transcript" aria-controls="transcript-view" aria-selected="true">Transcript</button>
+        <button role="tab" id="tab-notes" aria-controls="notes-view" aria-selected="false" tabindex="-1">Notes</button>
+      </div>
+      <select id="sessions" aria-label="Meeting"></select>
+    </nav>
+
+    <main>
+      <section id="transcript-view" role="tabpanel" aria-labelledby="tab-transcript">
+        <div id="scroller" tabindex="0" role="region" aria-label="Transcript text">
+          <p id="empty" class="hint"></p>
+          <ol id="lines"></ol>
+          <ol id="partials"></ol>
+        </div>
+        <button id="latest" hidden>Jump to latest</button>
+        <footer id="transcript-actions">
+          <button id="copy-transcript">Copy</button>
+          <button id="save-transcript">Download .txt</button>
+          <button id="delete" class="quiet danger">Delete</button>
+        </footer>
+      </section>
+
+      <section id="notes-view" role="tabpanel" aria-labelledby="tab-notes" hidden>
+        <div id="notes-scroller">
+          <p id="notes-hint" class="hint"></p>
+          <article id="notes"></article>
+        </div>
+        <footer>
+          <button id="generate" class="primary">Generate meeting notes</button>
+          <span id="notes-actions" hidden>
+            <button id="copy-notes">Copy as Markdown</button>
+            <button id="save-md">Download .md</button>
+            <button id="save-txt">Download .txt</button>
+          </span>
+        </footer>
+      </section>
+    </main>
+    <div id="toast" role="status"></div>
+  </body>
+</html>

@@ -1,0 +1,262 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { setTimeout as sleep } from "node:timers/promises";
+import { WebSocketServer } from "ws";
+import { DeepgramProvider, splitBySpeaker } from "../extension/providers/deepgram.js";
+import { GladiaProvider } from "../extension/providers/gladia.js";
+import { ProviderError } from "../extension/providers/provider.js";
+import { CaptionSession } from "../extension/offscreen/session.js";
+import { encodeBlock } from "../extension/offscreen/audio.js";
+import { fileName, formatTime, notesMarkdown, transcriptText } from "../extension/lib/export.js";
+import { DEFAULT_SETTINGS, missingSetup } from "../extension/lib/settings.js";
+
+const block = (tab = 1, mic = 2) => ({ tab: new Int16Array(800).fill(tab), mic: new Int16Array(800).fill(mic) });
+const until = async (check, ms = 3000) => {
+  const end = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > end) throw new Error(`timed out waiting for ${check}`);
+    await sleep(5);
+  }
+};
+
+class FakeProvider {
+  static translates = true;
+  static all = [];
+  static script = []; // one entry per connect(): an Error to throw, or { fresh }
+  constructor(options, handlers) {
+    Object.assign(this, { ...options, handlers, sent: [], backlog: 0, stops: 0 });
+    FakeProvider.all.push(this);
+  }
+  async connect() {
+    const step = FakeProvider.script.shift() ?? { fresh: true };
+    if (step instanceof Error) throw step;
+    return step;
+  }
+  send(buffer) { this.sent.push(buffer); }
+  async stop() { this.stops++; }
+  close() {}
+}
+function makeSession(overrides = {}) {
+  FakeProvider.all = [];
+  FakeProvider.script = overrides.script ?? [];
+  const events = [];
+  const fatal = [];
+  const session = new CaptionSession({
+    settings: { ...DEFAULT_SETTINGS, ...overrides.settings },
+    Provider: FakeProvider,
+    translator: overrides.translator ?? null,
+    emit: (e) => events.push(e),
+    onFatal: (e) => fatal.push(e),
+    retryDelays: overrides.retryDelays ?? [0, 1, 1],
+  });
+  return { session, events, fatal, provider: () => FakeProvider.all.at(-1) };
+}
+const final = (id, extra = {}) => ({ id, channel: 0, text: "hola", language: "es", speaker: null, start: 1, end: 2, ...extra });
+
+test("interleaves tab and mic as two channels", () => {
+  assert.deepEqual([...new Int16Array(encodeBlock(block(5, 7), 2)).slice(0, 4)], [5, 7, 5, 7]);
+  assert.equal(encodeBlock(block(), 1).byteLength, 1600);
+});
+
+test("audio held during a reconnect is sent in order and nothing is lost", async () => {
+  const { session, events, provider } = makeSession({ script: [{ fresh: true }, new ProviderError("down"), { fresh: false }] });
+  await session.start();
+  session.push(block(1));
+  provider().handlers.onClose({ reason: "test" });
+  session.push(block(2));
+  session.push(block(3));
+  await until(() => provider().sent.length === 3);
+  assert.deepEqual(provider().sent.map((b) => new Int16Array(b)[0]), [1, 2, 3]);
+  assert.deepEqual(events.map((e) => e.status), ["live", "reconnecting", "live"]);
+});
+
+test("timestamps continue after a fresh connection, and ids do not collide", async () => {
+  const { session, events, provider } = makeSession();
+  await session.start();
+  for (let i = 0; i < 200; i++) session.push(block()); // 10 s
+  provider().handlers.onFinal(final("0-1"));
+  provider().handlers.onClose({ reason: "test" });
+  await until(() => events.at(-1).status === "live");
+  provider().handlers.onFinal(final("0-1"));
+  const [a, b] = events.filter((e) => e.type === "final").map((e) => e.utterance);
+  assert.equal(a.start, 1);
+  assert.equal(b.start, 11);
+  assert.notEqual(a.id, b.id);
+});
+
+test("a long outage is marked in the transcript", async () => {
+  const { session, events, provider } = makeSession({ retryDelays: [30] });
+  await session.start();
+  provider().handlers.onClose({ reason: "test" });
+  for (let i = 0; i < 700; i++) session.push(block()); // 35 s, 5 s more than is held
+  await until(() => events.at(-1).status === "live");
+  const gap = events.find((e) => e.utterance?.kind === "gap").utterance;
+  assert.match(gap.text, /5 s missing/);
+  assert.equal(gap.start, 0);
+  assert.equal(provider().sent.length, 600);
+});
+
+test("a rejected key ends the retries at once", async () => {
+  const bad = new ProviderError("bad key", { fatal: true });
+  const { session, fatal, provider } = makeSession({ script: [{ fresh: true }, bad] });
+  await session.start();
+  provider().handlers.onClose({ reason: "test" });
+  await until(() => fatal.length);
+  assert.equal(fatal[0], bad);
+});
+
+test("changing language restarts a provider that translates, and keeps the audio", async () => {
+  const { session, provider } = makeSession({ settings: { targetLanguage: "en" } });
+  await session.start();
+  const first = provider();
+  const change = session.setTarget("fr");
+  session.push(block(9));
+  await change;
+  assert.equal(first.stops, 1);
+  assert.equal(first.sent.length + provider().sent.length, 1);
+  assert.equal(provider().targetLanguage, "fr");
+});
+
+test("turning the mic on switches to two channels", async () => {
+  const { session, provider } = makeSession();
+  await session.start();
+  await session.setChannels(2);
+  session.push(block());
+  assert.equal(provider().channels, 2);
+  assert.equal(provider().sent[0].byteLength, 3200);
+  provider().handlers.onFinal(final("1-1", { channel: 1 }));
+});
+
+for (const wait of [0, 20]) {
+  test(`stop does not wait for a retry (${wait} ms after the drop)`, async () => {
+    const { session, fatal, provider } = makeSession({ retryDelays: [5000] });
+    await session.start();
+    provider().handlers.onClose({ reason: "test" });
+    await sleep(wait);
+    const began = Date.now();
+    await session.stop();
+    assert.ok(Date.now() - began < 500);
+    assert.equal(fatal.length, 0);
+  });
+}
+
+test("Claude translates only what is not already in the target language", async () => {
+  const asked = [];
+  const translator = { translate: async (text) => (asked.push(text), `[en] ${text}`) };
+  const { session, events, provider } = makeSession({ translator, settings: { targetLanguage: "en" } });
+  await session.start();
+  const count = () => FakeProvider.all.length;
+  provider().handlers.onFinal(final("a"));
+  provider().handlers.onFinal(final("b", { text: "hello", language: "en-US" }));
+  provider().handlers.onFinal(final("c", { text: "hello amigo", language: "en", mixed: true }));
+  await sleep(5);
+  assert.deepEqual(asked, ["hola", "hello amigo"]);
+  assert.equal(events.filter((e) => e.type === "translation").length, 2);
+  await session.setTarget("de");
+  assert.equal(count(), 1, "no restart needed when Claude translates");
+});
+
+const word = (w, speaker, language = "en", start = 0) => ({ word: w, punctuated_word: w, speaker, language, start, end: start + 0.1 });
+test("Deepgram segments split by speaker and merge within one", () => {
+  const turns = splitBySpeaker([
+    { text: "Hi there", languages: ["en"], words: [word("Hi", 0), word("there", 0)], start: 0, end: 1 },
+    { text: "Bob. Hola", languages: ["en", "es"], words: [word("Bob.", 0), word("Hola", 1, "es")], start: 1, end: 2 },
+  ]);
+  assert.deepEqual(turns.map((t) => [t.speaker, t.text, t.language]), [[0, "Hi there Bob.", "en"], [1, "Hola", "es"]]);
+});
+
+async function withServer(onConnection, run) {
+  const server = new WebSocketServer({ port: 0, handleProtocols: (p) => [...p][0] });
+  server.on("connection", onConnection);
+  await once(server, "listening");
+  try {
+    await run(`ws://localhost:${server.address().port}`);
+  } finally {
+    for (const c of server.clients) c.terminate();
+    server.close();
+  }
+}
+
+test("Deepgram adapter: auth, query, sentence grouping and closing", async () => {
+  const seen = {};
+  const results = (transcript, flags = {}) =>
+    JSON.stringify({
+      type: "Results", channel_index: [0, 2], start: 0, duration: 1, is_final: true, speech_final: false, ...flags,
+      channel: { alternatives: [{ transcript, languages: ["ar"], words: transcript.split(" ").filter(Boolean).map((w) => word(w, 0, "ar")) }] },
+    });
+  await withServer(
+    (socket, request) => {
+      seen.url = new URL(request.url, "ws://x");
+      seen.protocol = request.headers["sec-websocket-protocol"];
+      socket.send(results("one", { is_final: false }));
+      socket.send(results("one two", { speech_final: true })); // a pause mid-sentence
+      socket.send(results("three.", { speech_final: true }));
+      socket.send(results("last words"));
+      socket.on("message", (data, binary) => {
+        if (!binary && JSON.parse(data).type === "CloseStream") socket.close(1000);
+      });
+    },
+    async (deepgram) => {
+      const finals = [];
+      const partials = [];
+      const provider = new DeepgramProvider(
+        { settings: { ...DEFAULT_SETTINGS, deepgramKey: "k", endpoints: { deepgram } }, channels: 2, sampleRate: 16000 },
+        { onFinal: (f) => finals.push(f), onPartial: (p) => partials.push(p.text), onClose: assert.fail },
+      );
+      await provider.connect();
+      await until(() => finals.length === 1 && partials.at(-1) === "last words");
+      assert.equal(finals[0].text, "one two three.");
+      assert.deepEqual(partials, ["one", "one two", "one two three.", "last words"]);
+      await provider.stop();
+      assert.equal(finals[1].text, "last words");
+      assert.equal(seen.protocol.replaceAll(" ", ""), "token,k");
+      assert.equal(seen.url.searchParams.get("language"), "multi");
+      assert.equal(seen.url.searchParams.get("multichannel"), "true");
+      assert.deepEqual(seen.url.searchParams.getAll("language_hint"), DEFAULT_SETTINGS.spokenLanguages);
+    },
+  );
+});
+
+test("Gladia adapter: a dropped session resumes on its URL, an ended one starts again", async () => {
+  let sessions = 0;
+  let closeWith;
+  const realFetch = globalThis.fetch;
+  await withServer(
+    (socket) => (closeWith = (code) => (code ? socket.close(code) : socket.terminate())),
+    async (url) => {
+      globalThis.fetch = async () => Response.json({ id: "x", url: `${url}/?s=${++sessions}` }, { status: 201 });
+      const closes = [];
+      const provider = new GladiaProvider(
+        { settings: DEFAULT_SETTINGS, channels: 1, sampleRate: 16000, targetLanguage: "" },
+        { onClose: (c) => closes.push(c) },
+      );
+      assert.deepEqual(await provider.connect(), { fresh: true });
+      closeWith();
+      await until(() => closes.length === 1);
+      assert.deepEqual(await provider.connect(), { fresh: false });
+      closeWith(1000);
+      await until(() => closes.length === 2);
+      assert.deepEqual(await provider.connect(), { fresh: true });
+      assert.equal(sessions, 2);
+      provider.close();
+      globalThis.fetch = async () => Response.json({ message: "no" }, { status: 401 });
+      await assert.rejects(new GladiaProvider({ settings: DEFAULT_SETTINGS }, {}).connect(), { fatal: true, message: /API key/ });
+    },
+  ).finally(() => (globalThis.fetch = realFetch));
+});
+
+test("exports and setup checks", () => {
+  assert.equal(formatTime(3725.9), "1:02:05");
+  const session = { title: "Équipe: plan/Q3", startedAt: new Date(2026, 0, 5).getTime() };
+  assert.equal(fileName(session, "notes", "md"), "2026-01-05-Équipe-plan-Q3-notes.md");
+  const u = { start: 5, speaker: "You", language: "es", text: "hola", translation: { language: "en", text: "hi" } };
+  assert.equal(transcriptText([u]), "[00:05] You (es): hola\n    English: hi");
+  assert.equal(transcriptText([u], { translations: false }), "[00:05] You (es): hola");
+  const md = notesMarkdown({ title: "T", summary: "S", decisions: [], actionItems: [{ task: "Ship", owner: "Ana", due: null }], openQuestions: ["Why?"] }, session);
+  assert.match(md, /- \[ \] Ship \(Ana\)/);
+  assert.match(md, /_No decisions were recorded\._/);
+  assert.match(missingSetup(DEFAULT_SETTINGS), /Gladia/);
+  assert.match(missingSetup({ ...DEFAULT_SETTINGS, provider: "deepgram", deepgramKey: "k", targetLanguage: "en" }), /Anthropic/);
+  assert.equal(missingSetup({ ...DEFAULT_SETTINGS, gladiaKey: "k", targetLanguage: "en" }), null);
+});
