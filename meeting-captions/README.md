@@ -84,7 +84,7 @@ You can also press Alt+Shift+C on the meeting tab to start and stop. Change the 
 | What you see | Why, and what to do |
 | --- | --- |
 | "Chrome needs your permission for this tab" | Chrome allows capture only after you click the toolbar icon on that tab. Click it, then Start. |
-| Captions are on, but none appear | Nobody but you is speaking, or the wrong spoken language is chosen. |
+| Captions are on, but none appear | Nobody but you is speaking, or the wrong spoken language is chosen. Otherwise stop and start again. |
 | Captions are nonsense | Chrome is set to another language than the one being spoken. Stop, change **Spoken language**, and start again. |
 | "This computer could not keep up" | Whisper is too slow here. See the note about graphics cards, or use Chrome. |
 | "One more language has to be downloaded" | Chrome allows one download per click. Press Start again. |
