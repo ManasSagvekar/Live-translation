@@ -1,33 +1,54 @@
 :root {
-  color-scheme: light dark;
-  --bg: light-dark(#fbfbfa, #17181b);
-  --raised: light-dark(#fff, #212328);
-  --text: light-dark(#1b1c1f, #f1f1ee);
-  --muted: light-dark(#5d606a, #a6aab5);
-  --line: light-dark(#dcdcd8, #34363d);
-  --primary-bg: light-dark(#1b1c1f, #ffd447);
-  --primary-text: light-dark(#fff, #1b1c1f);
-  --speaker: light-dark(#7a5600, #ffd447);
-  --danger: light-dark(#b3261e, #ff9d94);
-  --danger-bg: light-dark(#fdeceb, #3a2220);
-  --live: light-dark(#1d7a3d, #5fd38a);
+  color-scheme: dark;
+  --bg: #0c2a20;
+  --raised: #14392c;
+  --lifted: #1c4a39;
+  --text: #f3f8f1;
+  --muted: #a9c6b7;
+  --line: #2b5a47;
+  --primary-bg: #ffd447;
+  --primary-hover: #ffe07a;
+  --primary-text: #14291f;
+  --speaker: #ffd447;
+  --danger: #ffb3a7;
+  --danger-bg: #4a2a22;
+  --live: #7ff0a8;
+  --spring: cubic-bezier(.34, 1.56, .64, 1); /* goes slightly past the end, then settles */
 }
-* { box-sizing: border-box; }
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, "Segoe UI", sans-serif; }
 p { margin: 0; }
 button, select, input { font: inherit; color: inherit; }
 button, select, input:not([type="checkbox"], [type="radio"]) {
-  min-height: 32px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised);
+  min-height: 34px; padding: 4px 14px; border: 1px solid var(--line); border-radius: 17px; background: var(--raised);
+  transition: background-color .2s, border-color .2s, opacity .2s, scale .35s var(--spring);
 }
 button { cursor: pointer; }
-button:hover:not(:disabled) { border-color: var(--muted); }
-button:disabled { opacity: .55; cursor: default; }
-button.primary { background: var(--primary-bg); color: var(--primary-text); border-color: transparent; font-weight: 600; }
-button.primary:hover:not(:disabled) { opacity: .88; }
+button:hover:not(:disabled), select:hover:not(:disabled) { background: var(--lifted); border-color: var(--muted); }
+button:hover:not(:disabled) { scale: 1.03; }
+button.primary:hover:not(:disabled) { scale: 1.015; }
+button:active:not(:disabled), button.primary:active:not(:disabled) { scale: .96; }
+button:disabled, select:disabled { opacity: .55; cursor: default; }
+button.primary { background: var(--primary-bg); color: var(--primary-text); border-color: transparent; border-radius: 24px; font-weight: 600; }
+button.primary:hover:not(:disabled) { background: var(--primary-hover); border-color: transparent; }
 button.quiet { background: none; border-color: transparent; color: var(--muted); }
+button.quiet:hover:not(:disabled) { background: var(--raised); border-color: transparent; }
 button.danger { color: var(--danger); }
 :focus-visible { outline: 2px solid var(--speaker); outline-offset: 2px; }
-input[type="checkbox"], input[type="radio"] { accent-color: var(--speaker); width: 16px; height: 16px; margin: 0; flex: none; }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--speaker); width: 18px; height: 18px; margin: 0; flex: none; }
 .hint { color: var(--muted); font-size: 13px; }
-.alert { background: var(--danger-bg); color: var(--danger); border-radius: 8px; padding: 8px 12px; }
+.alert { background: var(--danger-bg); color: var(--danger); border-radius: 16px; padding: 10px 14px; animation: pop .4s var(--spring); }
+
+/* Each caption is a bubble. Only a caption that has just been spoken pops in. */
+#lines li { width: fit-content; max-width: 100%; padding: 8px 16px 10px; background: var(--lifted); border-radius: 20px 20px 20px 6px; }
+#lines li.new { animation: pop .45s var(--spring); transform-origin: left bottom; }
+#lines li.gap { background: var(--danger-bg); }
+#partials li { width: fit-content; max-width: 100%; padding: 8px 16px 10px; border: 1px dashed var(--line); border-radius: 20px 20px 20px 6px; }
+[data-status="live"] .dot { animation: breathe 2s ease-in-out infinite; }
+
+@keyframes pop { from { opacity: 0; scale: .88; translate: 0 10px; } }
+@keyframes breathe { 50% { box-shadow: 0 0 0 6px rgb(127 240 168 / .18); } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

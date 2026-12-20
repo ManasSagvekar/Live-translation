@@ -49,6 +49,7 @@ writeFileSync(path.join(out, "privacy.html"), `<!doctype html>
     <link rel="stylesheet" href="app.css" />
   </head>
   <body>
+    <div id="bubbles" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     <main>
       <article>${html(readFileSync(path.join(root, "PRIVACY.md"), "utf8"))}</article>
       <footer><a href="./">Back to Meeting Captions</a></footer>

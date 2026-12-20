@@ -224,14 +224,18 @@ function onCaption(event) {
   } else if (event.type === "final") {
     const { utterance } = event;
     $(`partial-${utterance.channel}`)?.remove();
-    if (!utterances.has(utterance.id)) $("lines").append(renderUtterance(utterance));
+    if (!utterances.has(utterance.id)) {
+      const item = renderUtterance(utterance);
+      item.classList.add("new");
+      $("lines").append(item);
+    }
     utterances.set(utterance.id, utterance);
     if (utterances.size === 1) renderNotes(); // notes just became possible
   } else if (event.type === "translation") {
     const utterance = utterances.get(event.id);
     if (!utterance) return;
     utterance.translation = { language: event.language, text: event.text, error: event.error };
-    $(`u-${event.id}`)?.replaceWith(renderUtterance(utterance));
+    $(`u-${event.id}`)?.replaceChildren(...renderUtterance(utterance).childNodes); // keeps the bubble, and its movement
   } else if (event.type === "status" && event.status === "reconnecting") {
     $("partials").replaceChildren();
   }

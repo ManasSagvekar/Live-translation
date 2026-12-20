@@ -238,7 +238,9 @@ function onEvent(event) {
     appendUtterance(id, utterance).catch(storageProblem);
     if (shownId === id) {
       utterances.set(utterance.id, utterance);
-      $("lines").append(line(utterance));
+      const item = line(utterance);
+      item.classList.add("new");
+      $("lines").append(item);
       renderActions();
     }
     recent.push(utterance);
@@ -251,7 +253,7 @@ function onEvent(event) {
     const utterance = shownId === id && utterances.get(event.id);
     if (utterance) {
       utterance.translation = translation;
-      document.getElementById(`u-${event.id}`)?.replaceWith(line(utterance));
+      document.getElementById(`u-${event.id}`)?.replaceChildren(...line(utterance).childNodes); // keeps the bubble, and its movement
     }
     renderFloat();
   }

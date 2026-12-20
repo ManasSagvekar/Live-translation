@@ -10,27 +10,27 @@
       position: fixed; margin: 0; padding: 0; border: 0; inset: auto; box-sizing: border-box;
       display: flex; flex-direction: column; overflow: hidden; color: #fff;
       min-width: 280px; min-height: 90px; max-width: 100vw; max-height: 100vh;
-      background: rgb(16 17 20 / .88); border-radius: 12px;
+      background: rgb(9 34 25 / .9); border-radius: 22px;
       font-family: system-ui, "Segoe UI", sans-serif; line-height: 1.35;
       pointer-events: none;
     }
     /* Only the bar and the resize corner take clicks, so the meeting under the text stays usable. */
-    .bar { display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 4px; pointer-events: auto; background: rgb(255 255 255 / .06); flex: none; }
-    .grip { flex: 1; min-width: 40px; height: 28px; cursor: grab; border-radius: 6px; display: flex; align-items: center; padding: 0 8px; font-size: 12px; color: #b9bdc7; touch-action: none; user-select: none; }
+    .bar { display: flex; align-items: center; gap: 4px; padding: 6px 10px 6px 8px; pointer-events: auto; background: rgb(255 255 255 / .06); flex: none; }
+    .grip { flex: 1; min-width: 40px; height: 28px; cursor: grab; border-radius: 14px; display: flex; align-items: center; padding: 0 8px; font-size: 12px; color: #b4cfc1; touch-action: none; user-select: none; }
     .grip:active { cursor: grabbing; }
-    button, select { font: 13px system-ui, "Segoe UI", sans-serif; color: #fff; background: transparent; border: 0; border-radius: 6px; height: 28px; min-width: 28px; padding: 0 8px; cursor: pointer; }
-    select { max-width: 150px; background: #2a2c33; }
-    button:hover, select:hover { background: #3a3d46; }
+    button, select { font: 13px system-ui, "Segoe UI", sans-serif; color: #fff; background: transparent; border: 0; border-radius: 14px; height: 28px; min-width: 28px; padding: 0 8px; cursor: pointer; transition: background-color .2s; }
+    select { max-width: 150px; background: #1c4a39; }
+    button:hover, select:hover { background: #2b5a47; }
     :focus-visible { outline: 2px solid #ffd447; outline-offset: -2px; }
     .text { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: .4em; padding: 8px 16px 12px; font-size: var(--size, 22px); }
     .line { margin: 0; overflow-wrap: anywhere; }
     .who { color: #ffd447; font-size: .7em; font-weight: 600; margin-inline-end: .5em; }
-    .translated .original { display: block; color: #b9bdc7; font-size: .72em; }
+    .translated .original { display: block; color: #b4cfc1; font-size: .72em; }
     .translated .main { display: block; }
-    .partial { color: #d5d8df; }
-    .note { color: #b9bdc7; font-size: .75em; }
-    .corner { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; pointer-events: auto; touch-action: none;
-      background: linear-gradient(135deg, transparent 55%, #8a8f9b 55% 62%, transparent 62% 75%, #8a8f9b 75% 82%, transparent 82%); }
+    .partial { color: #d6e6dc; }
+    .note { color: #b4cfc1; font-size: .75em; }
+    .corner { position: absolute; right: 5px; bottom: 5px; width: 22px; height: 22px; cursor: nwse-resize; pointer-events: auto; touch-action: none;
+      background: linear-gradient(135deg, transparent 55%, #86a896 55% 62%, transparent 62% 75%, #86a896 75% 82%, transparent 82%); }
   `;
   const make = (tag, props = {}, ...children) => {
     const node = Object.assign(document.createElement(tag), props);

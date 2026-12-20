@@ -16,11 +16,11 @@ try {
   const page = await browser.newPage();
   const draw = async (name, width, height, html) => {
     await page.setViewport({ width, height });
-    await page.setContent(`<style>*{box-sizing:border-box}body{margin:0;width:${width}px;height:${height}px;background:#16181d;color:#f2f3f5;font-family:"Segoe UI",sans-serif;overflow:hidden}</style>${html}`);
+    await page.setContent(`<style>*{box-sizing:border-box}body{margin:0;width:${width}px;height:${height}px;background:#0c2a20;color:#f3f8f1;font-family:"Segoe UI",sans-serif;overflow:hidden}</style>${html}`);
     await page.screenshot({ path: `store/${name}.png` });
   };
   await draw("screenshot-1-captions", 1280, 800, `<div style="display:flex"><img src="${data(`${temp}/meeting.png`)}" width=900 height=800><img src="${data(`${temp}/panel.png`)}" width=380 height=800></div>`);
-  await draw("promo-small", 440, 280, `<div style="display:grid;place-content:center;justify-items:center;height:100%;gap:14px;text-align:center"><img src="${data("extension/icons/128.png")}" width=84><b style="font-size:27px">Meeting Captions</b><span style="font-size:17px;color:#c9ccd3">Live captions and translation,<br>on your own computer</span></div>`);
+  await draw("promo-small", 440, 280, `<div style="display:grid;place-content:center;justify-items:center;height:100%;gap:14px;text-align:center"><img src="${data("extension/icons/128.png")}" width=84><b style="font-size:27px">Meeting Captions</b><span style="font-size:17px;color:#b4cfc1">Live captions and translation,<br>on your own computer</span></div>`);
   let extension;
   while (!(extension = [...(await browser.extensions()).values()][0])) await new Promise((r) => setTimeout(r, 100));
   await page.setViewport({ width: 1280, height: 800 });
