@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Meeting Captions</title>
+    <meta name="description" content="Free live captions and translation for online meetings. Runs on your own computer." />
+    <link rel="icon" href="icons/32.png" />
+    <link rel="stylesheet" href="lib/ui.css" />
+    <link rel="stylesheet" href="app.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Meeting Captions</h1>
+        <p>Free live captions and translation for a meeting in another browser tab. Speech is recognised on your own computer, so your meeting is never uploaded.</p>
+      </header>
+      <div id="unsupported" class="alert" role="alert" hidden></div>
+
+      <div id="app">
+        <section id="controls" aria-label="Controls">
+          <p id="status" role="status"><span class="dot"></span><span id="status-text">Ready</span></p>
+          <div id="notice">
+            <p>This turns what everyone in the meeting says into text and saves it in this browser. Many places require everyone's consent, so tell them first.</p>
+            <button id="accept" class="primary">I understand</button>
+          </div>
+          <button id="toggle" class="primary" hidden>Start captions</button>
+          <div id="alert" class="alert" role="alert" hidden></div>
+          <button id="float" hidden>Float captions over other windows</button>
+
+          <label class="field">Speech recognition
+            <select id="provider">
+              <option value="chrome">Chrome (fast, one language)</option>
+              <option value="whisper">Whisper (Arabic, mixed languages)</option>
+            </select>
+          </label>
+          <label class="field" data-provider="chrome">Spoken language <select id="speechLanguage"></select></label>
+          <details data-provider="whisper">
+            <summary>Languages you expect to hear</summary>
+            <div id="spoken"></div>
+          </details>
+          <p class="hint" data-provider="whisper">Downloads 564 MB the first time and needs a fast graphics card. Captions arrive a few seconds late.</p>
+          <label class="field">Translate to <select id="targetLanguage"></select></label>
+          <label class="check"><input type="checkbox" id="includeMic" /> Caption my microphone too</label>
+        </section>
+
+        <section id="transcript" aria-label="Transcript">
+          <div class="bar">
+            <h2>Transcript</h2>
+            <select id="sessions" aria-label="Meeting" hidden></select>
+          </div>
+          <div id="scroller" tabindex="0" role="region" aria-label="Transcript text">
+            <div id="empty">
+              <p>How it works</p>
+              <ol>
+                <li>Join your meeting in another Chrome tab. The Zoom and Teams desktop apps do not work.</li>
+                <li>Press <b>Start captions</b>, choose the meeting's tab, and keep <b>Also share tab audio</b> on.</li>
+                <li>Press <b>Float captions</b> to keep them in front of your meeting.</li>
+              </ol>
+            </div>
+            <ol id="lines"></ol>
+            <ol id="partials"></ol>
+          </div>
+          <div id="actions" hidden>
+            <button id="copy">Copy</button>
+            <button id="save">Download .txt</button>
+            <button id="prompt">Copy for Claude</button>
+            <button id="delete" class="quiet danger">Delete</button>
+          </div>
+          <p id="prompt-hint" class="hint" hidden>For meeting notes, press Copy for Claude and paste into <a href="https://claude.ai" target="_blank" rel="noopener noreferrer">claude.ai</a>.</p>
+        </section>
+      </div>
+      <footer><a href="privacy.html">Privacy</a></footer>
+    </main>
+    <div id="toast" role="status"></div>
+  </body>
+</html>

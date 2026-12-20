@@ -1,4 +1,5 @@
 export const DEFAULT_SETTINGS = {
+  acceptedNotice: false, // the notice about consent, shown before the first use
   provider: "chrome", // runs on this computer, free, no key
   speechLanguage: "en-US", // Chrome only: it recognises one language at a time
   whisperModel: "large",

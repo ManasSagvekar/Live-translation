@@ -7,6 +7,9 @@ header { padding: 12px 16px; display: grid; gap: 12px; }
 [data-status="live"] .dot { background: var(--live); }
 [data-status="connecting"] .dot, [data-status="reconnecting"] .dot { background: var(--speaker); }
 #toggle { min-height: 42px; font-size: 15px; }
+#notice { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+#notice[hidden] { display: none; }
+#notice p { margin: 0; }
 .alert { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
 .alert button { color: inherit; text-decoration: underline; padding: 4px; flex: none; }
 .controls { display: grid; gap: 10px; }

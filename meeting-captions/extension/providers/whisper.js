@@ -98,11 +98,11 @@ export class WhisperProvider {
     if (!this.engine) return;
     this.segmenters.forEach((segmenter, channel) => this.#add(channel, segmenter.flush()));
     this.sincePreview = -Infinity;
-    const deadline = Date.now() + 20_000;
+    // close() makes the work in progress fail, which ends the loop.
+    const timer = setTimeout(() => this.close(), 20_000);
     this.#work();
-    while (this.working && this.engine && Date.now() < deadline) {
-      await Promise.race([this.working, new Promise((resolve) => setTimeout(resolve, deadline - Date.now()))]);
-    }
+    while (this.working) await this.working;
+    clearTimeout(timer);
     this.close();
   }
 

@@ -11,7 +11,7 @@ You need Chrome 139 or newer on a computer.
 1. Open `chrome://extensions` and turn on **Developer mode** (top right).
 2. Click **Load unpacked** and choose the `extension` folder (not the folder above it).
 3. Click the puzzle icon in the toolbar and pin **Meeting Captions**.
-4. Open your meeting, click the **Meeting Captions** icon, choose the **Spoken language**, and press **Start captions**. The first time, Chrome downloads that language.
+4. Open your meeting, click the **Meeting Captions** icon, read the notice, choose the **Spoken language**, and press **Start captions**. The first time, Chrome downloads that language.
 
 That is all you need. You can change the speech service in **Settings**:
 
@@ -27,6 +27,22 @@ With Chrome and Whisper, Chrome also translates for free on your computer.
 **Meeting notes:** in the **Notes** tab, press **Copy for Claude (free)** and paste into https://claude.ai. With an Anthropic key from https://platform.claude.com in Settings, the notes are written inside the extension instead.
 
 **Whisper and laptops with two graphics cards:** Chrome often uses the slower one. Settings measures the speed after the download. If a sentence takes more than about 3 seconds, open Windows **Settings > System > Display > Graphics**, choose Google Chrome, set it to **High performance**, and restart Chrome.
+
+## The website version
+
+The same free captions without installing anything. People open the page in Chrome 139 or newer, press **Start captions**, choose the meeting's tab and keep **Also share tab audio** on. **Float captions** keeps the text in front of the meeting. Everything still runs on the visitor's own computer; the host only delivers the page.
+
+Compared with the extension, the meeting's tab has to be chosen each time, and there are no paid services and no Notes tab (use **Copy for Claude**).
+
+To put it online for free with Vercel:
+
+1. Sign in at https://vercel.com with GitHub, choose **Add New > Project**, and import this repository.
+2. Set **Root Directory** to `meeting-captions`, the folder that contains `vercel.json`. Leave everything else as it is, because that file holds the build and security settings.
+3. Press **Deploy**. Each later push to GitHub updates the site.
+
+The site's `/privacy.html` can also be the privacy policy address for the Chrome Web Store.
+
+Another host also works: run `npm run build:web`, upload `dist/web`, and copy the headers from `vercel.json`. It must use https.
 
 ## See it work without a meeting
 
@@ -119,9 +135,18 @@ extension/
 
 **Adding a provider.** Implement the contract in `providers/provider.js`, add it to `providers/index.js`, then add its key to `lib/settings.js` and the settings page, and its address to `connect-src` in `manifest.json`.
 
-## Before you publish it
+## Publishing
 
-The free services need no keys, so they suit public use best. For the others, each user enters their own keys, stored unencrypted in their Chrome profile unless they turn off **Remember my API keys**. That suits personal use. Do not ship an extension with your own keys inside: anyone can extract them. Run a small backend that creates Gladia sessions and calls Claude, and point `endpoints` in `lib/settings.js` at it, and add its address to `connect-src` in `manifest.json`. Gladia suits this well, because its session URL already carries a temporary token.
+[store/LISTING.md](store/LISTING.md) has the text for every field of the Chrome Web Store form, and a checklist. [PRIVACY.md](PRIVACY.md) is the privacy policy.
+
+```
+npm run package         # dist/meeting-captions-<version>.zip, ready to upload
+npm run store-images    # store pictures, taken from the real extension
+```
+
+Raise `version` in `extension/manifest.json` for every update.
+
+Never put your own API keys in the extension: anyone can extract them. To let people use an online service on your account, run a small backend, point `endpoints` in `lib/settings.js` at it, and add its address to `connect-src` in `manifest.json`.
 
 Many places require everyone's consent before a conversation is transcribed. Tell participants.
 
@@ -135,6 +160,7 @@ npm run demo -- --check         # two-person call in real Chrome, about 35 s
 npm test                        # logic, under a second
 npm run test:e2e                # real Chrome against stand-in services, about 20 s
 node test/e2e.mjs deepgram      # the same for Deepgram
+npm run test:web                # the website in real Chrome with real speech, about a minute
 npm run test:security           # attacks it in real Chrome, about a minute
 node test/shipped.mjs           # shipped version against the real services, with a made-up key
 npm run build:vendor            # after upgrading a bundled library

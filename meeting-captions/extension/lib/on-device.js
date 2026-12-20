@@ -68,7 +68,7 @@ export async function downloadMissing(settings, onStatus) {
   if (impossible) {
     throw new Error(
       `Chrome does not offer ${impossible.name} on this computer. ` +
-        (/speech$/.test(impossible.name) ? "Update Chrome, or choose another speech service in Settings." : "Choose another language, or set Translate to Off."),
+        (/speech$/.test(impossible.name) ? "Update Chrome, or choose another speech service." : "Choose another language, or set Translate to Off."),
     );
   }
   let done = 0;
@@ -98,7 +98,7 @@ export class ChromeTranslator {
         throw Object.assign(new Error(`Translation ${pair} is ${state}`), {
           forUser: state === "unavailable"
             ? `Chrome cannot translate ${languageName(sourceLanguage)} to ${languageName(targetLanguage)}.`
-            : `${languageName(targetLanguage)} is not downloaded yet. Choose it under Translate to in the side panel.`,
+            : `${languageName(targetLanguage)} is not downloaded yet. Choose it under Translate to.`,
         });
       }
       const created = Translator.create({ sourceLanguage, targetLanguage });

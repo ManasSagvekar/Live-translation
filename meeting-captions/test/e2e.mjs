@@ -154,17 +154,21 @@ try {
 
   await until("first run", async () => (await text("#toggle")) === "Start captions");
   await sleep(300);
+  assert.ok(await panel.$eval("#notice", (n) => n.checkVisibility()) && !(await panel.$eval("#toggle", (n) => n.checkVisibility())));
+  await panel.click("#accept");
+  await until("the notice goes away", () => panel.$eval("#toggle", (n) => n.checkVisibility()));
+  step("the consent notice comes before the first start");
   assert.equal(await text("#alert-text"), ""); // the default service is free
   await shot(panel, "1-first-run");
   step("first run is ready without a key");
-  await panel.evaluate(() => chrome.storage.local.set({ settings: { provider: "gladia" } }));
+  await panel.evaluate(() => chrome.storage.local.set({ settings: { provider: "gladia", acceptedNotice: true } }));
   await until("missing key message", async () => /API key in Settings/.test(await text("#alert-text")));
   step("a service that needs a key asks for it");
 
   await panel.evaluate(
     (settings) => chrome.storage.local.set({ settings }),
     {
-      provider: which, gladiaKey: "gladia-key", deepgramKey: "deepgram-key", anthropicKey: "anthropic-key", targetLanguage: "en",
+      acceptedNotice: true, provider: which, gladiaKey: "gladia-key", deepgramKey: "deepgram-key", anthropicKey: "anthropic-key", targetLanguage: "en",
       endpoints: { gladia: `http://localhost:${port}`, deepgram: `ws://localhost:${port}`, anthropic: `http://localhost:${port}` },
     },
   );

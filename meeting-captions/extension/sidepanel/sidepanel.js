@@ -33,6 +33,8 @@ $("target").append(new Option("Off", ""), ...byName(TARGET_LANGUAGES).map(({ cod
 $("speech").append(...byName(CHROME_SPEECH_LANGUAGES).map(({ code, name }) => new Option(name, code)));
 $("speech").onchange = () => saveSettings({ speechLanguage: $("speech").value });
 
+$("accept").onclick = () => saveSettings({ acceptedNotice: true });
+
 /** Downloads missing languages. Must be called directly from a click. Returns whether everything is ready. */
 async function prepare(wanted) {
   let left = 0;
@@ -90,6 +92,8 @@ $("toggle").onclick = async () => {
 };
 
 function renderSettings() {
+  $("notice").hidden = settings.acceptedNotice;
+  $("toggle").hidden = !settings.acceptedNotice;
   $("speech-row").hidden = settings.provider !== "chrome";
   $("speech").value = settings.speechLanguage;
   $("target").value = settings.targetLanguage;
@@ -118,7 +122,7 @@ function renderState() {
   const error = localError ?? missing ?? live.error;
   $("alert").hidden = !error;
   $("alert-text").textContent = error ?? "";
-  $("alert-settings").hidden = !/in Settings|API key/.test(error ?? "");
+  $("alert-settings").hidden = !/in Settings|API key|another speech service/.test(error ?? "");
   renderEmpty();
 }
 

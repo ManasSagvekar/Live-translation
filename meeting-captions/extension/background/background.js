@@ -37,8 +37,9 @@ chrome.action.onClicked.addListener((tab) => {
 chrome.commands.onCommand.addListener(async (command, tab) => {
   if (command !== "toggle-captions") return;
   const { status } = await getLive();
-  if (status === "idle") await start(tab);
-  else await stop();
+  if (status !== "idle") await stop();
+  else if ((await loadSettings()).acceptedNotice) await start(tab);
+  else await setLive({ error: "Read the notice in the side panel first." });
 });
 
 async function hasOffscreen() {

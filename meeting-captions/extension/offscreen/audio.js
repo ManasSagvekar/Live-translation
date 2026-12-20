@@ -12,12 +12,19 @@ export class AudioCapture {
       audio: { mandatory: { chromeMediaSource: "tab", chromeMediaSourceId: streamId } },
       video: false,
     });
+    await this.attach(this.tabStream, { play: true });
+  }
+
+  /** `play`: an extension that captures a tab mutes it, so the sound has to be played back. */
+  async attach(stream, { play }) {
+    this.tabStream = stream;
     this.tabStream.getAudioTracks()[0].addEventListener("ended", () => this.onEnded());
 
-    // Capturing a tab mutes it. Play it back at the device's own rate so the
-    // meeting still sounds normal; only the copy sent for captions is 16 kHz.
-    this.playback = new AudioContext({ latencyHint: "interactive" });
-    this.playback.createMediaStreamSource(this.tabStream).connect(this.playback.destination);
+    if (play) {
+      // At the device's own rate, so the meeting still sounds normal. Only the copy for captions is 16 kHz.
+      this.playback = new AudioContext({ latencyHint: "interactive" });
+      this.playback.createMediaStreamSource(this.tabStream).connect(this.playback.destination);
+    }
 
     this.tapContext = new AudioContext({ sampleRate: SAMPLE_RATE });
     await this.tapContext.audioWorklet.addModule(new URL("pcm-worklet.js", import.meta.url));
@@ -27,7 +34,7 @@ export class AudioCapture {
     // The worklet writes nothing to its output, so this is silent. It only keeps the node running.
     this.tap.connect(this.tapContext.destination);
 
-    await Promise.all([this.playback.resume(), this.tapContext.resume()]);
+    await Promise.all([this.playback?.resume(), this.tapContext.resume()]);
   }
 
   async enableMic() {

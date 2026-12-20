@@ -1,10 +1,12 @@
-// Transcripts in chrome.storage.local, split into chunks so that a long meeting
+// Transcripts, split into chunks so that a long meeting
 // does not rewrite everything on each sentence. Only the service worker writes
 // utterances, one operation at a time.
+import { local } from "./storage.js";
+
 const CHUNK = 50;
 const chunkKey = (sessionId, n) => `transcript:${sessionId}:${n}`;
 const notesKey = (sessionId) => `notes:${sessionId}`;
-const get = async (key, fallback) => (await chrome.storage.local.get(key))[key] ?? fallback;
+const get = async (key, fallback) => (await local.get(key))[key] ?? fallback;
 
 let queue = Promise.resolve();
 function exclusive(task) {
@@ -18,12 +20,12 @@ export const listSessions = () => get("sessions", []);
 export const createSession = (session) =>
   exclusive(async () => {
     const sessions = await listSessions();
-    await chrome.storage.local.set({ sessions: [{ ...session, count: 0, endedAt: null }, ...sessions] });
+    await local.set({ sessions: [{ ...session, count: 0, endedAt: null }, ...sessions] });
   });
 
 const updateSession = async (id, patch, extra = {}) => {
   const sessions = await listSessions();
-  await chrome.storage.local.set({
+  await local.set({
     ...extra,
     sessions: sessions.map((s) => (s.id === id ? { ...s, ...patch } : s)),
   });
@@ -50,19 +52,19 @@ export const setTranslation = (sessionId, { id, language, text, error }) =>
       const utterance = chunk.find((u) => u.id === id);
       if (!utterance) continue;
       utterance.translation = { language, text, error };
-      await chrome.storage.local.set({ [key]: chunk });
+      await local.set({ [key]: chunk });
       return;
     }
   });
 
 export async function loadTranscript(session) {
   const keys = Array.from({ length: Math.ceil(session.count / CHUNK) }, (_, n) => chunkKey(session.id, n));
-  const chunks = await chrome.storage.local.get(keys);
+  const chunks = await local.get(keys);
   return keys.flatMap((key) => chunks[key] ?? []);
 }
 
 export const loadNotes = (sessionId) => get(notesKey(sessionId), null);
-export const saveNotes = (sessionId, notes) => chrome.storage.local.set({ [notesKey(sessionId)]: notes });
+export const saveNotes = (sessionId, notes) => local.set({ [notesKey(sessionId)]: notes });
 
 export const deleteSession = (id) =>
   exclusive(async () => {
@@ -70,6 +72,6 @@ export const deleteSession = (id) =>
     const session = sessions.find((s) => s.id === id);
     if (!session) return;
     const keys = Array.from({ length: Math.ceil(session.count / CHUNK) }, (_, n) => chunkKey(id, n));
-    await chrome.storage.local.set({ sessions: sessions.filter((s) => s.id !== id) });
-    await chrome.storage.local.remove([...keys, notesKey(id)]);
+    await local.set({ sessions: sessions.filter((s) => s.id !== id) });
+    await local.remove([...keys, notesKey(id)]);
   });

@@ -9,14 +9,14 @@
 // Set GLADIA_KEY to use Gladia instead.
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
 import { WebSocketServer } from "ws";
+import { SCRIPT, captionsMatch, makeVoices } from "./voices.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.dirname(here);
@@ -26,15 +26,6 @@ const quiet = check || process.argv.includes("--quiet");
 const keep = process.argv.includes("--keep") && !check;
 const key = process.env.GLADIA_KEY;
 const provider = key ? "gladia" : process.argv.includes("--whisper") ? "whisper" : "chrome";
-
-const SCRIPT = [
-  { person: 0, text: "Good morning. Are we ready to launch the website on Friday?" },
-  { person: 1, text: "Almost. The payment page still needs one more test." },
-  { person: 0, text: "Can you finish that test by Wednesday afternoon?" },
-  { person: 1, text: "Yes. I will send the results to everyone on Wednesday." },
-];
-const RATE = 48_000;
-const PAUSE = 1.6; // seconds between lines; long enough to count as the end of a sentence
 
 const ok = (text) => console.log(`  ok  ${text}`);
 async function until(label, test, ms = 15_000) {
@@ -49,56 +40,6 @@ async function until(label, test, ms = 15_000) {
     await sleep(150);
   }
   throw new Error(`${label} did not happen within ${ms / 1000} seconds. Last seen: ${typeof last === "string" ? last : JSON.stringify(last)}`);
-}
-
-// ---------- Voices ----------
-
-/** One WAV per person, both the same length, silent while the other one talks. */
-function makeVoices(dir) {
-  if (process.platform !== "win32") throw new Error("The demo uses the voices built into Windows.");
-  writeFileSync(path.join(dir, "script.json"), JSON.stringify(SCRIPT));
-  const run = spawnSync(
-    "powershell.exe",
-    ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path.join(here, "speech.ps1"), "-Script", path.join(dir, "script.json"), "-OutDir", dir],
-    { encoding: "utf8", timeout: 60_000 },
-  );
-  if (run.status !== 0) throw new Error(`Could not create the voices. ${run.stderr || run.error?.message || ""}`);
-  const silence = (seconds) => Buffer.alloc(Math.round(seconds * RATE) * 2);
-  const tracks = [[silence(1)], [silence(1)]];
-  SCRIPT.forEach(({ person }, i) => {
-    const speech = wavData(readFileSync(path.join(dir, `${i}.wav`)));
-    tracks[person].push(speech, silence(PAUSE));
-    tracks[1 - person].push(Buffer.alloc(speech.length), silence(PAUSE));
-  });
-  return tracks.map((parts, person) => {
-    const file = path.join(dir, `person-${person}.wav`);
-    writeFileSync(file, wav(Buffer.concat(parts)));
-    return { file, seconds: Buffer.concat(parts).length / 2 / RATE };
-  });
-}
-function wavData(file) {
-  for (let at = 12; at + 8 <= file.length; ) {
-    const size = file.readUInt32LE(at + 4);
-    if (file.toString("latin1", at, at + 4) === "data") return file.subarray(at + 8, at + 8 + size);
-    at += 8 + size + (size % 2);
-  }
-  throw new Error("Windows produced an unreadable voice file.");
-}
-function wav(data) {
-  const head = Buffer.alloc(44);
-  head.write("RIFF", 0);
-  head.writeUInt32LE(36 + data.length, 4);
-  head.write("WAVEfmt ", 8);
-  head.writeUInt32LE(16, 16);
-  head.writeUInt16LE(1, 20);
-  head.writeUInt16LE(1, 22);
-  head.writeUInt32LE(RATE, 24);
-  head.writeUInt32LE(RATE * 2, 28);
-  head.writeUInt16LE(2, 32);
-  head.writeUInt16LE(16, 34);
-  head.write("data", 36);
-  head.writeUInt32LE(data.length, 40);
-  return Buffer.concat([head, data]);
 }
 
 // ---------- Meeting room ----------
@@ -152,13 +93,13 @@ try {
   const origin = `http://localhost:${http.address().port}`;
 
   browser = await puppeteer.launch({
-    executablePath: process.env.CHROME ?? "C:/Program Files/Google/Chrome/Application/chrome.exe",
+    executablePath: process.env.CHROME ?? "C:/Program Files/Google/Chrome/Application/chrome.exe", // or another Chromium browser
     headless: check,
     pipe: true,
     defaultViewport: null,
     handleSIGINT: false,
     enableExtensions: [path.join(root, "extension")],
-    userDataDir: path.join(here, ".profile"), // kept, so languages are downloaded only once
+    userDataDir: path.join(here, process.env.CHROME ? `.profile-${path.parse(process.env.CHROME).name}` : ".profile"), // kept, so languages are downloaded only once
     ignoreDefaultArgs: ["--mute-audio"], // it also silences tab capture
     args: [
       "--autoplay-policy=no-user-gesture-required",
@@ -201,7 +142,7 @@ try {
       await chrome.storage.session.set({ keys: { gladiaKey: key } }); // in memory only, because this profile is kept
       await chrome.storage.local.set({ settings: { ...settings, whisperDownloaded: old?.whisperDownloaded ?? {} } });
     },
-    { provider, key: key ?? "", rememberKeys: false, targetLanguage: "es", spokenLanguages: ["en"], includeMic: true },
+    { provider, key: key ?? "", rememberKeys: false, acceptedNotice: false, targetLanguage: "es", spokenLanguages: ["en"], includeMic: true },
   );
   if (provider === "whisper") {
     const options = await browser.newPage();
@@ -224,6 +165,8 @@ try {
   await people[0].bringToFront();
   await people[0].triggerExtensionAction(extension);
   const panel = await (await browser.waitForTarget((t) => t.url().endsWith("/sidepanel/sidepanel.html"), { timeout: 8000 })).asPage();
+  await until("The notice", () => panel.$eval("#accept", (b) => b.checkVisibility()));
+  await panel.click("#accept");
   // Chrome allows one language download per click, so a first run needs more than one.
   let started = false;
   for (let click = 1; click <= 4 && !started; click++) {
@@ -248,15 +191,10 @@ try {
 
   const transcript = () =>
     panel.$$eval("#lines li", (items) => items.map((li) => ({ speaker: li.querySelector("b")?.textContent, text: [...li.children].slice(1).map((n) => n.textContent) })));
-  // Sentences may be split or joined, so judge by the words instead of the number of lines.
-  const words = (text) => new Set(text.toLowerCase().match(/[a-z]+/g));
   const complete = (lines) =>
     [0, 1].every((person) => {
       const mine = lines.filter((l) => (l.speaker === "You") === (person === 0));
-      const script = SCRIPT.filter((l) => l.person === person);
-      const heard = words(mine.map((l) => l.text[0]).join(" "));
-      const wanted = [...words(script.map((l) => l.text).join(" "))];
-      return wanted.filter((w) => heard.has(w)).length >= wanted.length * 0.8 && mine.every((l) => l.text[1]);
+      return captionsMatch(mine.map((l) => l.text[0]), SCRIPT.filter((l) => l.person === person)) && mine.every((l) => l.text[1]);
     });
   await until("Captioning both people", async () => {
     const lines = await transcript();
@@ -278,6 +216,13 @@ try {
     await page.screenshot({ path: path.join(results, `person-${i + 1}.png`) });
   }
   await people[0].bringToFront();
+  if (process.env.STORE_SHOTS) { // used by store/make-images.mjs
+    await people[0].setViewport({ width: 900, height: 800 });
+    await panel.setViewport({ width: 380, height: 800 });
+    await sleep(500);
+    await people[0].screenshot({ path: path.join(process.env.STORE_SHOTS, "meeting.png") });
+    await panel.screenshot({ path: path.join(process.env.STORE_SHOTS, "panel.png") });
+  }
 
   if (keep) {
     console.log("DEMO PASSED. Close the browser windows or press Ctrl+C to finish.");

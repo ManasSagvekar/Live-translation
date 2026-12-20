@@ -20,9 +20,9 @@
         <label class="choice"><input type="radio" name="provider" value="whisper" />
           <span><b>Whisper, on this computer</b> (free)<br /><span class="hint">No key, and audio never leaves this computer. Detects the language of each sentence, including Arabic. Captions arrive a few seconds late. Needs a good graphics card.</span></span></label>
         <label class="choice"><input type="radio" name="provider" value="gladia" />
-          <span><b>Gladia</b><br /><span class="hint">Translates as it transcribes, so one key is enough. Does not tell speakers apart.</span></span></label>
+          <span><b>Gladia</b><br /><span class="hint">Online: meeting audio is sent to Gladia. Translates as it transcribes, so one key is enough. Does not tell speakers apart.</span></span></label>
         <label class="choice"><input type="radio" name="provider" value="deepgram" />
-          <span><b>Deepgram Nova-3</b><br /><span class="hint">Labels each speaker. Translation uses Claude and needs an Anthropic key.</span></span></label>
+          <span><b>Deepgram Nova-3</b><br /><span class="hint">Online: meeting audio is sent to Deepgram. Labels each speaker. Translation uses Claude and needs an Anthropic key.</span></span></label>
         <label class="text" data-provider="chrome">Language spoken in the meeting <select id="speechLanguage"></select></label>
         <div class="text" data-provider="whisper">
           <label class="text">Version

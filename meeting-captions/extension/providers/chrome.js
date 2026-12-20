@@ -26,7 +26,7 @@ export class ChromeProvider {
       const name = languageName(this.language);
       throw new ProviderError(
         state === "unavailable"
-          ? `Chrome cannot recognise ${name} on this computer. Update Chrome, or choose another speech service in Settings.`
+          ? `Chrome cannot recognise ${name} on this computer. Update Chrome, or choose another speech service.`
           : `${name} speech is not downloaded yet. Press Start captions in the side panel to download it.`,
         { fatal: true },
       );
