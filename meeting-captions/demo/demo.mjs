@@ -1,10 +1,12 @@
 // A two-person call on this computer, captioned by the real extension.
-//   npm run demo               visible, about 45 seconds, then closes by itself
+// The speech recognition is real. By default it is Chrome's own, which is free and
+// downloaded on the first run.
+//   npm run demo               visible, about a minute, then closes by itself
 //   npm run demo -- --keep     leaves the windows open until you close them
 //   npm run demo -- --quiet    visible and nearly silent
 //   npm run demo -- --check    hidden and nearly silent, for a quick pass or fail
-// Set GLADIA_KEY to have Gladia transcribe the voices. Without it, a stand-in
-// on this computer returns the known script whenever it hears someone speak.
+//   npm run demo -- --whisper  uses Whisper (564 MB download on the first run)
+// Set GLADIA_KEY to use Gladia instead.
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { spawnSync } from "node:child_process";
@@ -15,7 +17,6 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
 import { WebSocketServer } from "ws";
-import { testCopy } from "../test/prepare.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.dirname(here);
@@ -24,15 +25,16 @@ const check = process.argv.includes("--check");
 const quiet = check || process.argv.includes("--quiet");
 const keep = process.argv.includes("--keep") && !check;
 const key = process.env.GLADIA_KEY;
+const provider = key ? "gladia" : process.argv.includes("--whisper") ? "whisper" : "chrome";
 
 const SCRIPT = [
-  { person: 0, text: "Good morning. Are we ready to launch the website on Friday?", translation: "Buenos días. ¿Estamos listos para lanzar el sitio web el viernes?" },
-  { person: 1, text: "Almost. The payment page still needs one more test.", translation: "Casi. La página de pago todavía necesita una prueba más." },
-  { person: 0, text: "Can you finish that test by Wednesday afternoon?", translation: "¿Puedes terminar esa prueba para el miércoles por la tarde?" },
-  { person: 1, text: "Yes. I will send the results to everyone on Wednesday.", translation: "Sí. Enviaré los resultados a todos el miércoles." },
+  { person: 0, text: "Good morning. Are we ready to launch the website on Friday?" },
+  { person: 1, text: "Almost. The payment page still needs one more test." },
+  { person: 0, text: "Can you finish that test by Wednesday afternoon?" },
+  { person: 1, text: "Yes. I will send the results to everyone on Wednesday." },
 ];
 const RATE = 48_000;
-const PAUSE = 1.6; // seconds between lines; must be longer than the stand-in's SILENCE
+const PAUSE = 1.6; // seconds between lines; long enough to count as the end of a sentence
 
 const ok = (text) => console.log(`  ok  ${text}`);
 async function until(label, test, ms = 15_000) {
@@ -99,23 +101,19 @@ function wav(data) {
   return Buffer.concat([head, data]);
 }
 
-// ---------- Meeting room and stand-in speech service ----------
+// ---------- Meeting room ----------
 
 function serve(voices) {
+  // A hidden browser cannot tell which of two windows is in front, so it gets one window.
   const people = [];
-  const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" };
   const http = createServer((request, response) => {
     const voice = /^\/voice\/([01])\.wav$/.exec(request.url);
-    if (request.method === "OPTIONS") response.writeHead(204, cors).end();
-    else if (request.url.startsWith("/call?")) response.writeHead(200, { "Content-Type": "text/html" }).end(readFileSync(path.join(here, "room.html")));
+    if (request.url.startsWith("/call?")) response.writeHead(200, { "Content-Type": "text/html" }).end(readFileSync(path.join(here, "room.html")));
     else if (voice) response.writeHead(200, { "Content-Type": "audio/wav" }).end(readFileSync(voices[voice[1]].file));
-    else if (request.url === "/v2/live") {
-      response.writeHead(201, { ...cors, "Content-Type": "application/json" }).end(JSON.stringify({ id: "demo", url: `ws://localhost:${http.address().port}/speech` }));
-    } else response.writeHead(404).end();
+    else response.writeHead(404).end();
   });
   new WebSocketServer({ server: http }).on("connection", (socket, request) => {
     const url = new URL(request.url, "http://localhost");
-    if (url.pathname === "/speech") return standIn(socket);
     const person = Number(url.searchParams.get("person"));
     people[person] = socket;
     socket.on("message", (data) => people[1 - person]?.send(String(data)));
@@ -124,53 +122,10 @@ function serve(voices) {
   return http;
 }
 
-/** Does not recognise words. It hears when each channel speaks, and answers with that person's next line. */
-function standIn(socket) {
-  const SILENCE = 0.9;
-  // Channel 0 is the meeting tab (the other person), channel 1 the user's microphone.
-  const channels = [1, 0].map((person) => ({ person, lines: SCRIPT.filter((l) => l.person === person), next: 0, began: null, heard: 0, voiced: 0, partial: false }));
-  let time = 0;
-  const send = (type, data) => socket.send(JSON.stringify({ type, error: null, data }));
-  socket.on("message", (data, binary) => {
-    if (!binary) {
-      if (/stop_recording/.test(String(data))) socket.close(1000);
-      return;
-    }
-    const frames = data.length / 4;
-    channels.forEach((channel, c) => {
-      let peak = 0;
-      for (let i = c * 2; i + 1 < data.length; i += 4) peak = Math.max(peak, Math.abs(data.readInt16LE(i)));
-      const line = channel.lines[channel.next];
-      if (!line) return;
-      const utterance = (text) => ({ start: channel.began, end: channel.heard, channel: c, text, language: "en", words: [] });
-      const id = `${c}-${channel.next}`;
-      if (peak > 60) {
-        channel.began ??= time;
-        channel.heard = time;
-        channel.voiced += frames / 16_000;
-        if (!channel.partial && channel.voiced > 0.8) {
-          channel.partial = true;
-          const words = line.text.split(" ");
-          send("transcript", { id, is_final: false, utterance: utterance(words.slice(0, words.length / 2).join(" ")) });
-        }
-      } else if (channel.began !== null && time - channel.heard > SILENCE) {
-        if (channel.voiced > 0.8) { // ignores clicks
-          const said = utterance(line.text);
-          send("transcript", { id, is_final: true, utterance: said });
-          send("translation", { utterance_id: id, utterance: said, original_language: "en", target_language: "es", translated_utterance: { ...said, text: line.translation } });
-          channel.next += 1;
-        }
-        Object.assign(channel, { began: null, voiced: 0, partial: false });
-      }
-    });
-    time += frames / 16_000;
-  });
-}
-
 // ---------- The demo ----------
 
 const temp = mkdtempSync(path.join(tmpdir(), "meeting-captions-demo-"));
-let copy, http, browser;
+let http, browser;
 let closing = false;
 async function cleanUp() {
   if (closing) return;
@@ -178,7 +133,6 @@ async function cleanUp() {
   await browser?.close().catch(() => {});
   http?.closeAllConnections();
   http?.close();
-  copy?.remove();
   rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
 process.once("SIGINT", async () => {
@@ -187,28 +141,29 @@ process.once("SIGINT", async () => {
 });
 
 try {
-  console.log(`Two-person demo. Captions come from ${key ? "Gladia" : "a stand-in with a known script, not real speech recognition (set GLADIA_KEY for that)"}.`);
+  console.log(`Two-person demo. Speech recognition: ${{ chrome: "Chrome, on this computer", whisper: "Whisper, on this computer", gladia: "Gladia" }[provider]}.`);
   const voices = makeVoices(temp);
   const { seconds } = voices[0];
   ok(`voices created (${Math.round(seconds)} seconds of talk)`);
 
   http = serve(voices);
-  http.listen(0);
+  http.listen(0, "127.0.0.1"); // this computer only, not the network
   await once(http, "listening");
   const origin = `http://localhost:${http.address().port}`;
 
-  copy = testCopy(path.join(root, "extension"));
   browser = await puppeteer.launch({
     executablePath: process.env.CHROME ?? "C:/Program Files/Google/Chrome/Application/chrome.exe",
     headless: check,
     pipe: true,
     defaultViewport: null,
     handleSIGINT: false,
-    enableExtensions: [copy.dir],
+    enableExtensions: [path.join(root, "extension")],
+    userDataDir: path.join(here, ".profile"), // kept, so languages are downloaded only once
     ignoreDefaultArgs: ["--mute-audio"], // it also silences tab capture
     args: [
       "--autoplay-policy=no-user-gesture-required",
       "--window-size=1100,760",
+      ...(provider === "whisper" ? ["--force_high_performance_gpu"] : []), // the faster of two graphics cards
       // Person 1's voice is the microphone the extension listens to.
       "--use-fake-device-for-media-stream",
       `--use-file-for-fake-audio-capture=${voices[0].file}%noloop`,
@@ -221,9 +176,8 @@ try {
   const worker = await (await browser.waitForTarget((t) => t.type() === "service_worker" && t.url().includes(extension.id))).worker();
   await browser.defaultBrowserContext().overridePermissions(`chrome-extension://${extension.id}`, ["microphone"]);
 
-  // Gladia has to understand the words, so they are never turned down for it.
-  const volume = quiet && !key ? 0.05 : 1;
-  const people = [(await browser.pages())[0] ?? (await browser.newPage()), await browser.newPage({ type: "window", windowBounds: { left: 700, top: 120, width: 620, height: 480 } })];
+  const volume = quiet ? 0.1 : 1;
+  const people = [(await browser.pages())[0] ?? (await browser.newPage()), await browser.newPage(check ? { background: true } : { type: "window", windowBounds: { left: 700, top: 120, width: 620, height: 480 } })];
   const pageErrors = [];
   for (const page of people) {
     page.on("pageerror", (error) => pageErrors.push(error.message));
@@ -241,37 +195,68 @@ try {
   }
 
   await worker.evaluate(
-    (settings) => chrome.storage.local.set({ settings }),
-    { provider: "gladia", gladiaKey: key ?? "demo", targetLanguage: "es", spokenLanguages: ["en"], includeMic: true, ...(key ? {} : { endpoints: { gladia: origin } }) },
+    async ({ key, ...settings }) => {
+      const { settings: old } = await chrome.storage.local.get("settings");
+      await chrome.storage.local.clear(); // transcripts of earlier demos
+      await chrome.storage.session.set({ keys: { gladiaKey: key } }); // in memory only, because this profile is kept
+      await chrome.storage.local.set({ settings: { ...settings, whisperDownloaded: old?.whisperDownloaded ?? {} } });
+    },
+    { provider, key: key ?? "", rememberKeys: false, targetLanguage: "es", spokenLanguages: ["en"], includeMic: true },
   );
+  if (provider === "whisper") {
+    const options = await browser.newPage();
+    await options.goto(`chrome-extension://${extension.id}/options/options.html`);
+    await options.click("#whisper-download");
+    let shown = 0;
+    const state = await until("Loading Whisper", async () => {
+      const text = await options.$eval("#whisper-state", (n) => n.textContent);
+      if (/MB/.test(text) && Date.now() - shown > 15_000) {
+        shown = Date.now();
+        console.log(`      ${text}`);
+      }
+      if (/did not load/.test(text)) throw new Error(text);
+      return text.startsWith("Ready") && text;
+    }, 900_000);
+    ok(`Whisper: ${state}`);
+    await options.close();
+  }
+
   await people[0].bringToFront();
   await people[0].triggerExtensionAction(extension);
-  const isPanel = (t) => t.url().endsWith("/sidepanel/sidepanel.html");
-  const docked = await browser.waitForTarget(isPanel, { timeout: 4000 }).catch(() => null);
-  const panel = docked ? await docked.asPage() : await browser.newPage({ background: true });
-  if (!docked) await panel.goto(`chrome-extension://${extension.id}/sidepanel/sidepanel.html`);
-  const tabId = await worker.evaluate(async (url) => (await chrome.tabs.query({})).find((t) => t.url?.startsWith(url))?.id, `${origin}/call?person=0`);
-  await panel.evaluate((id) => chrome.runtime.sendMessage({ type: "start", tabId: id }), tabId);
+  const panel = await (await browser.waitForTarget((t) => t.url().endsWith("/sidepanel/sidepanel.html"), { timeout: 8000 })).asPage();
+  // Chrome allows one language download per click, so a first run needs more than one.
+  let started = false;
+  for (let click = 1; click <= 4 && !started; click++) {
+    await until("The Start button", () => panel.$eval("#toggle", (b) => !b.disabled && b.textContent === "Start captions"));
+    await panel.click("#toggle");
+    const message = await until("A response to Start", async () => {
+      const [status, alert, busy] = await panel.evaluate(() => ["status-text", "alert-text", "toggle"].map((id) => document.getElementById(id)).map((n) => (n.id === "toggle" ? n.disabled : n.textContent)));
+      return /Captions are on|Connecting/.test(status) ? "started" : !busy && alert;
+    }, 120_000);
+    if (message === "started") started = true;
+    else if (/Press Start captions again/.test(message)) ok("a language was downloaded (first run only)");
+    else throw new Error(message);
+  }
+  // They talk straight away. Audio is held while the recognition gets ready, so nothing may be lost.
+  await Promise.all(people.map((page) => page.evaluate(() => window.speak())));
   await until("Starting captions", async () => {
     const { live } = await worker.evaluate(() => chrome.storage.session.get("live"));
     if (live?.error) throw new Error(live.error);
-    return live?.status === "live";
-  });
-  ok(`captions are on (${docked ? "in the side panel" : "panel opened as a tab"})`);
+    return live?.status === "live" || Promise.reject(new Error(`${live?.status} ${live?.message ?? ""}`));
+  }, 40_000);
+  ok("captions are on, started from the side panel");
 
-  await Promise.all(people.map((page) => page.evaluate(() => window.speak())));
   const transcript = () =>
     panel.$$eval("#lines li", (items) => items.map((li) => ({ speaker: li.querySelector("b")?.textContent, text: [...li.children].slice(1).map((n) => n.textContent) })));
-  // Gladia may split or join sentences, so judge it by the words instead of the number of lines.
+  // Sentences may be split or joined, so judge by the words instead of the number of lines.
   const words = (text) => new Set(text.toLowerCase().match(/[a-z]+/g));
   const complete = (lines) =>
     [0, 1].every((person) => {
       const mine = lines.filter((l) => (l.speaker === "You") === (person === 0));
       const script = SCRIPT.filter((l) => l.person === person);
-      if (!key) return mine.length === script.length && mine.every((l, i) => l.text[0] === script[i].text && l.text[1] === script[i].translation);
       const heard = words(mine.map((l) => l.text[0]).join(" "));
       const wanted = [...words(script.map((l) => l.text).join(" "))];
-      return wanted.filter((w) => heard.has(w)).length >= wanted.length * 0.7;
+      return wanted.filter((w) => heard.has(w)).length >= wanted.length * 0.8 && mine.every((l) => l.text[1]);
     });
   await until("Captioning both people", async () => {
     const lines = await transcript();

@@ -1,10 +1,13 @@
 export const DEFAULT_SETTINGS = {
-  provider: "gladia",
+  provider: "chrome", // runs on this computer, free, no key
+  speechLanguage: "en-US", // Chrome only: it recognises one language at a time
+  whisperModel: "large",
+  whisperDownloaded: {}, // for example { large: true }
   gladiaKey: "",
   deepgramKey: "",
   anthropicKey: "",
   rememberKeys: true, // false: keys are held in memory only and forgotten when Chrome closes
-  // Languages you expect to hear. Two or more turns on per-sentence detection.
+  // Languages you expect to hear (all services except Chrome). Two or more turns on per-sentence detection.
   spokenLanguages: ["en", "ar", "es", "hi", "fr"],
   targetLanguage: "", // "" means no translation
   translator: "auto", // "auto": the provider's own translation if it has one; "claude": always Claude
@@ -44,7 +47,31 @@ export async function loadSettings() {
 }
 
 export async function saveSettings(patch) {
+  const onDisk = (await chrome.storage.local.get("settings")).settings ?? {};
   const settings = { ...(await stored()), ...patch };
+  const forgotten = KEYS.some((name) => onDisk[name] && (settings.rememberKeys === false || settings[name] !== onDisk[name]));
+  await store(settings);
+  if (forgotten) await scrub();
+}
+
+/**
+ * Chrome's database only appends, so an overwritten key stays readable in its files.
+ * Writing enough other data makes Chrome rewrite them without the old values.
+ */
+async function scrub() {
+  try {
+    for (let round = 0; round < 12; round++) {
+      const noise = Array.from({ length: 32 }, () => String.fromCharCode(...crypto.getRandomValues(new Uint8Array(65_536)).map((b) => 33 + (b % 90)))).join("");
+      await chrome.storage.local.set({ scrub: noise });
+    }
+  } catch (error) {
+    console.warn("Old keys may still be in Chrome's files", error); // the storage is nearly full
+  } finally {
+    await chrome.storage.local.remove("scrub");
+  }
+}
+
+async function store(settings) {
   if (settings.rememberKeys !== false) {
     await chrome.storage.local.set({ settings });
     await chrome.storage.session.remove("keys");
@@ -61,11 +88,16 @@ export async function saveSettings(patch) {
 
 /** True when translations need an Anthropic key (no built-in translation, or Claude was chosen). */
 export function usesClaudeTranslation(settings) {
-  return settings.translator === "claude" || settings.provider !== "gladia";
+  return settings.translator === "claude" || settings.provider === "deepgram";
 }
+
+/** True when Chrome translates on this computer. */
+export const usesChromeTranslation = (settings) =>
+  !usesClaudeTranslation(settings) && (settings.provider === "chrome" || settings.provider === "whisper");
 
 /** Returns a message describing what is missing before captions can start, or null. */
 export function missingSetup(settings) {
+  if (settings.provider === "whisper" && !settings.whisperDownloaded[settings.whisperModel]) return "Download Whisper in Settings before you start.";
   if (settings.provider === "gladia" && !settings.gladiaKey) return "Add your Gladia API key in Settings.";
   if (settings.provider === "deepgram" && !settings.deepgramKey) return "Add your Deepgram API key in Settings.";
   if (settings.targetLanguage && usesClaudeTranslation(settings) && !settings.anthropicKey) {

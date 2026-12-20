@@ -91,7 +91,7 @@ sockets.on("connection", (socket, request) => {
     } else if (/stop_recording|CloseStream/.test(String(data))) socket.close(1000);
   });
 });
-http.listen(0);
+http.listen(0, "127.0.0.1"); // this computer only, not the network
 await once(http, "listening");
 port = http.address().port;
 
@@ -152,9 +152,14 @@ try {
   const tabId = await worker.evaluate(async () => (await chrome.tabs.query({})).find((t) => t.title === "Weekly sync" || t.url?.includes("/meeting"))?.id ?? (await chrome.tabs.query({ index: 1 }))[0].id);
   const start = () => panel.evaluate((id) => chrome.runtime.sendMessage({ type: "start", tabId: id }), tabId);
 
-  await until("missing key message", async () => /API key in Settings/.test(await text("#alert-text")));
+  await until("first run", async () => (await text("#toggle")) === "Start captions");
+  await sleep(300);
+  assert.equal(await text("#alert-text"), ""); // the default service is free
   await shot(panel, "1-first-run");
-  step("first run asks for a key");
+  step("first run is ready without a key");
+  await panel.evaluate(() => chrome.storage.local.set({ settings: { provider: "gladia" } }));
+  await until("missing key message", async () => /API key in Settings/.test(await text("#alert-text")));
+  step("a service that needs a key asks for it");
 
   await panel.evaluate(
     (settings) => chrome.storage.local.set({ settings }),

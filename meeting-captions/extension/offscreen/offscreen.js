@@ -4,16 +4,19 @@ import { AudioCapture } from "./audio.js";
 import { CaptionSession } from "./session.js";
 import { PROVIDERS } from "../providers/index.js";
 import { ClaudeTranslator } from "../lib/claude.js";
+import { ChromeTranslator } from "../lib/on-device.js";
 import { isOwnPage } from "../lib/safety.js";
-import { usesClaudeTranslation } from "../lib/settings.js";
+import { usesChromeTranslation, usesClaudeTranslation } from "../lib/settings.js";
 
 let capture = null;
 let session = null;
 
 const emit = (event) => chrome.runtime.sendMessage({ type: "caption-event", event }).catch(() => {});
 
-const makeTranslator = (settings) =>
-  usesClaudeTranslation(settings) && settings.anthropicKey ? new ClaudeTranslator(settings) : null;
+const makeTranslator = (settings) => {
+  if (usesChromeTranslation(settings)) return new ChromeTranslator();
+  return usesClaudeTranslation(settings) && settings.anthropicKey ? new ClaudeTranslator(settings) : null;
+};
 
 async function start({ streamId, settings }) {
   if (session) throw new Error("Captions are already running.");

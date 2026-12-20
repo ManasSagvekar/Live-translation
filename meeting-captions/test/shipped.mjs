@@ -19,7 +19,7 @@ try {
     const { GladiaProvider } = await import("../providers/gladia.js");
     const { loadSettings } = await import("../lib/settings.js");
     const { generateNotes, describeClaudeError } = await import("../lib/claude.js");
-    const settings = { ...(await loadSettings()), gladiaKey: "made-up", anthropicKey: "made-up" };
+    const settings = { ...(await loadSettings()), provider: "gladia", gladiaKey: "made-up", anthropicKey: "made-up" };
     const said = (promise, explain = (e) => e.message) => promise.then(() => "accepted?!", explain);
     const out = {
       gladia: await said(new GladiaProvider({ settings, channels: 1, sampleRate: 16000, targetLanguage: "" }, {}).connect()),

@@ -66,6 +66,7 @@ let starting = false;
 async function start(tab) {
   if (starting || (await getLive()).status !== "idle") return;
   starting = true;
+  let session;
   try {
     const settings = await loadSettings();
     const missing = missingSetup(settings);
@@ -79,7 +80,7 @@ async function start(tab) {
       });
     }
     const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id });
-    const session = {
+    session = {
       id: crypto.randomUUID(),
       title: cleanLine(tab.title, 200) || "Meeting",
       startedAt: Date.now(),
@@ -90,6 +91,8 @@ async function start(tab) {
     if (settings.showOverlay) await showOverlay(tab.id).catch(console.warn);
     await toOffscreen({ type: "start", streamId, settings });
   } catch (error) {
+    const live = await getLive();
+    if (session && live.sessionId === session.id && ["idle", "stopping"].includes(live.status)) return; // the user pressed Stop while it was starting
     await stop(explainCaptureError(error.message));
   } finally {
     starting = false;

@@ -20,6 +20,7 @@
         <button id="alert-settings" class="quiet">Open Settings</button>
       </div>
       <div class="controls">
+        <label class="field" id="speech-row">Spoken language <select id="speech"></select></label>
         <label class="field">Translate to <select id="target"></select></label>
         <div class="field">
           <span id="size-label">Text size</span>
@@ -64,6 +65,7 @@
           <article id="notes"></article>
         </div>
         <footer>
+          <button id="copy-prompt">Copy for Claude (free)</button>
           <button id="generate" class="primary">Generate meeting notes</button>
           <span id="notes-actions" hidden>
             <button id="copy-notes">Copy as Markdown</button>

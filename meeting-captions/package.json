@@ -8,11 +8,13 @@
     "demo": "node demo/demo.mjs",
     "test": "node --test test/unit.test.mjs",
     "test:e2e": "node test/e2e.mjs",
-    "test:security": "node test/security.mjs page && node test/security.mjs data"
+    "test:security": "node test/security.mjs page && node test/security.mjs data && node test/security.mjs local"
   },
   "devDependencies": {
     "@anthropic-ai/sdk": "1.23.0",
+    "@huggingface/transformers": "4.3.2",
     "esbuild": "0.28.2",
+    "onnxruntime-web": "1.31.0-dev.20260914-8d85527a0",
     "puppeteer-core": "26.3.0",
     "ws": "8.23.4"
   }

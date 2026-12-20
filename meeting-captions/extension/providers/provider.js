@@ -13,6 +13,7 @@
  *   onPartial({ channel, text, language, speaker })
  *   onFinal({ id, channel, text, language, mixed, speaker, start, end })   seconds
  *   onTranslation({ id, language, sourceLanguage, text | error })
+ *   onGap({ id, start, end, reason })   some speech was skipped
  *   onClose({ reason })   only when the stream drops unexpectedly
  *
  * Channel 0 is the meeting tab and channel 1 is the user's microphone.

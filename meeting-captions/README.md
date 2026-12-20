@@ -1,27 +1,32 @@
 # Meeting Captions, Translation & Notes
 
-A Chrome extension that captions Google Meet, Microsoft Teams and Zoom calls in the browser, translates them live, and writes meeting notes. No bot joins the call.
+A Chrome extension that captions Google Meet, Microsoft Teams and Zoom calls in the browser, translates them live, and writes meeting notes. No bot joins the call. It is free by default: speech recognition and translation run on your own computer, with no account or API key.
 
 It cannot hear the native Zoom or Teams desktop apps. Join from the browser.
 
 ## Install
 
-You need Chrome 116 or newer.
+You need Chrome 139 or newer on a computer.
 
 1. Open `chrome://extensions` and turn on **Developer mode** (top right).
 2. Click **Load unpacked** and choose the `extension` folder (not the folder above it).
 3. Click the puzzle icon in the toolbar and pin **Meeting Captions**.
-4. Open the extension's **Settings** and add your keys:
+4. Open your meeting, click the **Meeting Captions** icon, choose the **Spoken language**, and press **Start captions**. The first time, Chrome downloads that language.
 
-| Key | Needed for | Where |
-| --- | --- | --- |
-| Gladia | Captions and translation (default) | https://app.gladia.io |
-| Deepgram | Captions with speaker labels (alternative) | https://console.deepgram.com |
-| Anthropic | Meeting notes, and translation with Deepgram | https://platform.claude.com |
+That is all you need. You can change the speech service in **Settings**:
 
-Gladia alone is enough for captions and translation.
+| Service | Cost | Good for | Limits |
+| --- | --- | --- | --- |
+| **Chrome** (default) | Free, no key | Words appear as they are spoken | You choose one language per meeting. 20 options, no Arabic. No punctuation. |
+| **Whisper** | Free, no key | Arabic, and meetings in several languages | 564 MB download. Captions a few seconds late. Needs a fast graphics card. |
+| Gladia | Key from https://app.gladia.io | Mixed languages on any computer | Audio goes to Gladia |
+| Deepgram | Key from https://console.deepgram.com | Telling speakers apart | Audio goes to Deepgram. Translation needs an Anthropic key. |
 
-5. In Settings, tick the languages you expect to hear. Keep the list short: it makes detection more accurate.
+With Chrome and Whisper, Chrome also translates for free on your computer.
+
+**Meeting notes:** in the **Notes** tab, press **Copy for Claude (free)** and paste into https://claude.ai. With an Anthropic key from https://platform.claude.com in Settings, the notes are written inside the extension instead.
+
+**Whisper and laptops with two graphics cards:** Chrome often uses the slower one. Settings measures the speed after the download. If a sentence takes more than about 3 seconds, open Windows **Settings > System > Display > Graphics**, choose Google Chrome, set it to **High performance**, and restart Chrome.
 
 ## See it work without a meeting
 
@@ -30,19 +35,16 @@ npm install
 npm run demo
 ```
 
-Two computer voices hold a short call on your own computer, and the extension captions it in Chrome. It needs no account, camera, microphone or second person. It speaks aloud, takes about 45 seconds, ends with `DEMO PASSED` or `DEMO FAILED`, and closes by itself. It needs Windows, for the voices.
+Two computer voices hold a short call on your own computer, and the extension captions it in Chrome. It needs no account, camera, microphone or second person. It speaks aloud, takes about a minute (longer the first time, while languages download), ends with `DEMO PASSED` or `DEMO FAILED`, and closes by itself. It needs Windows, for the voices.
 
 | Option | What it does |
 | --- | --- |
 | `npm run demo -- --keep` | Leaves the windows open until you close them |
 | `npm run demo -- --quiet` | Nearly silent |
+| `npm run demo -- --whisper` | Uses Whisper instead of Chrome's recognition |
 | `npm run demo -- --check` | Hidden and nearly silent, for a quick pass or fail |
 
-**Captions in the demo are scripted unless you give it a Gladia key.** Without one, a stand-in hears that someone is speaking and returns the next known line. That proves the audio and captions work, not the speech recognition. To use Gladia, run this in PowerShell first (it uses your Gladia minutes):
-
-```
-$env:GLADIA_KEY = "your key"
-```
+The speech recognition and translation are real. To use Gladia instead, run `$env:GLADIA_KEY = "your key"` in PowerShell first.
 
 ## Test it on a Google Meet call
 
@@ -64,7 +66,10 @@ You can also press Alt+Shift+C on the meeting tab to start and stop. Change the 
 | What you see | Why, and what to do |
 | --- | --- |
 | "Chrome needs your permission for this tab" | Chrome allows capture only after you click the toolbar icon on that tab. Click it, then Start. |
-| Connected, but no captions | Nobody but you is speaking, or the speech is in a language you did not tick. |
+| Captions are on, but none appear | Nobody but you is speaking, or the wrong spoken language is chosen. |
+| Captions are nonsense | Chrome is set to another language than the one being spoken. Stop, change **Spoken language**, and start again. |
+| "This computer could not keep up" | Whisper is too slow here. See the note about graphics cards, or use Chrome. |
+| "One more language has to be downloaded" | Chrome allows one download per click. Press Start again. |
 | Captions stopped because the tab left the meeting site | This is deliberate, so other sites are never captured. Click the icon and start again. |
 | Your own voice is missing | Turn on **Caption my microphone too**. |
 | Cannot connect to Deepgram | Usually the API key. Browsers hide the exact reason. |
@@ -75,8 +80,8 @@ Errors from the recorder are at `chrome://extensions` → Meeting Captions → *
 ## How it works
 
 ```
-Meeting tab ──tabCapture──▶ Offscreen document ──WebSocket──▶ Gladia or Deepgram
-                              │  plays the audio back            │
+Meeting tab ──tabCapture──▶ Offscreen document ─────────────▶ Chrome, Whisper,
+                              │  plays the audio back            Gladia or Deepgram
                               │  resamples a copy to 16 kHz      │
                               ◀──────────── captions ────────────┘
                               ▼
@@ -99,11 +104,13 @@ extension/
     offscreen.js              Connects the parts above to the service worker
   providers/
     provider.js               The contract for a speech service
-    gladia.js, deepgram.js    The two implementations
+    chrome.js                 Chrome's own recognition, on this computer
+    whisper.js, segmenter.js  Whisper, on this computer
+    gladia.js, deepgram.js    Online services
     index.js                  List of providers
   lib/                        Settings, languages, transcript storage, export, Claude
   sidepanel/  content/  options/
-  vendor/anthropic.js         Anthropic SDK, bundled because extensions cannot load remote code
+  vendor/                     Anthropic SDK and the Whisper runtime, bundled because extensions cannot load remote code
 ```
 
 **Permissions.** `tabCapture` and `offscreen` capture audio, `sidePanel` shows the panel, `storage` keeps settings and transcripts, and `activeTab` limits access to tabs where you click the icon. `scripting` is the one addition to the original brief: it puts the caption box on the meeting page without asking for permanent access to any website.
@@ -114,7 +121,7 @@ extension/
 
 ## Before you publish it
 
-Each user currently enters their own keys, stored unencrypted in their Chrome profile unless they turn off **Remember my API keys**. That suits personal use. Do not ship an extension with your own keys inside: anyone can extract them. Run a small backend that creates Gladia sessions and calls Claude, and point `endpoints` in `lib/settings.js` at it, and add its address to `connect-src` in `manifest.json`. Gladia suits this well, because its session URL already carries a temporary token.
+The free services need no keys, so they suit public use best. For the others, each user enters their own keys, stored unencrypted in their Chrome profile unless they turn off **Remember my API keys**. That suits personal use. Do not ship an extension with your own keys inside: anyone can extract them. Run a small backend that creates Gladia sessions and calls Claude, and point `endpoints` in `lib/settings.js` at it, and add its address to `connect-src` in `manifest.json`. Gladia suits this well, because its session URL already carries a temporary token.
 
 Many places require everyone's consent before a conversation is transcribed. Tell participants.
 
@@ -130,7 +137,7 @@ npm run test:e2e                # real Chrome against stand-in services, about 2
 node test/e2e.mjs deepgram      # the same for Deepgram
 npm run test:security           # attacks it in real Chrome, about a minute
 node test/shipped.mjs           # shipped version against the real services, with a made-up key
-npm run build:vendor            # after upgrading the Anthropic SDK
+npm run build:vendor            # after upgrading a bundled library
 ```
 
 The Chrome test uses a throwaway profile and plays a very quiet tone. Set `CHROME` if Chrome is not in the default Windows location.

@@ -63,6 +63,11 @@ export class CaptionSession {
   async stop() {
     this.stopped = true;
     this.wake?.();
+    if (!this.ready) {
+      // Still connecting, possibly to a service that never answers, so there is nothing to wait for.
+      this.provider?.close();
+      return;
+    }
     await this.#enqueue(async () => {
       this.ready = false;
       await this.provider?.stop();
@@ -87,6 +92,7 @@ export class CaptionSession {
         onPartial: own((p) => this.emit({ type: "partial", ...this.#label(p), text: cleanLine(p.text), language: cleanLanguage(p.language) })),
         onFinal: own((f) => this.#final(f)),
         onTranslation: own((t) => this.#providerTranslation(t)),
+        onGap: own(({ id, start, end, reason }) => this.#gap(`gap-${this.epoch}-${id}`, start + this.offset, end + this.offset, reason)),
         onClose: own(({ reason }) => this.#lost(reason)),
       },
     );
@@ -102,10 +108,7 @@ export class CaptionSession {
     if (this.dropped) {
       const seconds = Math.ceil(this.dropped * BLOCK_SECONDS);
       const end = (this.held[0]?.index ?? this.nextBlock) * BLOCK_SECONDS;
-      this.emit({
-        type: "final",
-        utterance: { id: `gap-${this.epoch}-${this.nextBlock}`, kind: "gap", text: `About ${seconds} s missing: the connection was down`, start: end - seconds, end },
-      });
+      this.#gap(`gap-${this.epoch}-${this.nextBlock}`, end - seconds, end, "the connection was down");
       this.dropped = 0;
     }
     this.ready = true;
@@ -168,6 +171,10 @@ export class CaptionSession {
     }
   }
 
+  #gap(id, start, end, reason) {
+    this.emit({ type: "final", utterance: { id, kind: "gap", text: `About ${Math.ceil(end - start)} s missing: ${reason}`, start, end } });
+  }
+
   #label({ channel, speaker }) {
     const you = channel === 1;
     return { channel, speaker: you ? "You" : speaker === null ? "Meeting" : `Speaker ${speaker + 1}` };
@@ -186,16 +193,16 @@ export class CaptionSession {
     };
     this.emit({ type: "final", utterance });
     if (this.translator && this.target && (result.mixed || !sameLanguage(result.language, this.target))) {
-      this.#claudeTranslation(utterance, this.target);
+      this.#translate(utterance, this.target);
     }
   }
 
-  async #claudeTranslation({ id, text }, language) {
+  async #translate({ id, text, language: source }, language) {
     try {
-      this.emit({ type: "translation", id, language, text: cleanLine(await this.translator.translate(text, language)) });
+      this.emit({ type: "translation", id, language, text: cleanLine(await this.translator.translate(text, language, source)) });
     } catch (error) {
       console.warn("Translation failed", error);
-      this.emit({ type: "translation", id, language, error: "Translation failed" });
+      this.emit({ type: "translation", id, language, error: error.forUser ?? "Translation failed" });
     }
   }
 

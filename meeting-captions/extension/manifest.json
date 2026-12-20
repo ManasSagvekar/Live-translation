@@ -4,11 +4,11 @@
   "short_name": "Meeting Captions",
   "version": "0.1.0",
   "description": "Live captions, translation and notes for Google Meet, Microsoft Teams and Zoom in the browser.",
-  "minimum_chrome_version": "116",
+  "minimum_chrome_version": "139",
   "permissions": ["tabCapture", "offscreen", "sidePanel", "storage", "activeTab", "scripting"],
   "incognito": "not_allowed",
   "content_security_policy": {
-    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://api.gladia.io wss://*.gladia.io wss://api.deepgram.com https://api.anthropic.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'"
+    "extension_pages": "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' https://huggingface.co https://*.hf.co https://api.gladia.io wss://*.gladia.io wss://api.deepgram.com https://api.anthropic.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'"
   },
   "background": { "service_worker": "background/background.js", "type": "module" },
   "action": {

@@ -1,7 +1,8 @@
-import { loadSettings, missingSetup } from "../lib/settings.js";
+import { loadSettings, missingSetup, saveSettings } from "../lib/settings.js";
 import { TARGET_LANGUAGES, byName, isRightToLeft, languageName } from "../lib/languages.js";
 import { listSessions, loadNotes, loadTranscript, saveNotes } from "../lib/transcript-store.js";
-import { fileName, formatTime, notesMarkdown, notesSections, notesText, transcriptText } from "../lib/export.js";
+import { fileName, formatTime, notesMarkdown, notesPrompt, notesSections, notesText, transcriptText } from "../lib/export.js";
+import { CHROME_SPEECH_LANGUAGES, downloadMissing } from "../lib/on-device.js";
 import { isOwnPage } from "../lib/safety.js";
 import { describeClaudeError, generateNotes } from "../lib/claude.js";
 
@@ -20,6 +21,7 @@ let shownId = null; // the meeting on screen, which may be an old one
 let utterances = new Map();
 let notes = null;
 let generating = null; // { sessionId, controller }
+let preparing = null; // what is being downloaded
 let localError = null; // found in the panel itself, so not part of the live state
 
 const shown = () => sessions.find((s) => s.id === shownId);
@@ -28,9 +30,35 @@ const isActive = () => live.status !== "idle";
 // ---------- Controls ----------
 
 $("target").append(new Option("Off", ""), ...byName(TARGET_LANGUAGES).map(({ code, name }) => new Option(name, code)));
-$("target").onchange = async () => {
+$("speech").append(...byName(CHROME_SPEECH_LANGUAGES).map(({ code, name }) => new Option(name, code)));
+$("speech").onchange = () => saveSettings({ speechLanguage: $("speech").value });
+
+/** Downloads missing languages. Must be called directly from a click. Returns whether everything is ready. */
+async function prepare(wanted) {
+  let left = 0;
   localError = null;
-  await send({ type: "set-target", language: $("target").value });
+  try {
+    left = await downloadMissing(wanted, (text) => {
+      preparing = text;
+      renderState();
+    });
+    if (left) localError = "One more language has to be downloaded. Press Start captions again.";
+  } catch (error) {
+    localError = error.message;
+  }
+  preparing = null;
+  renderState();
+  return !localError;
+}
+
+$("target").onchange = async () => {
+  const wanted = { ...settings, targetLanguage: $("target").value };
+  const ready = await prepare(wanted);
+  if (!ready && isActive()) {
+    $("target").value = settings.targetLanguage;
+    return;
+  }
+  await send({ type: "set-target", language: wanted.targetLanguage });
 };
 const resize = (delta) => send({ type: "set-font", fontSize: Math.min(48, Math.max(14, settings.fontSize + delta)) });
 $("smaller").onclick = () => resize(-2);
@@ -55,12 +83,15 @@ $("toggle").onclick = async () => {
     return;
   }
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (!missingSetup(settings) && !(await prepare(settings))) return;
   $("toggle").disabled = true;
   await send({ type: "start", tabId: tab.id });
   renderState();
 };
 
 function renderSettings() {
+  $("speech-row").hidden = settings.provider !== "chrome";
+  $("speech").value = settings.speechLanguage;
   $("target").value = settings.targetLanguage;
   $("size").textContent = settings.fontSize;
   $("overlay").checked = settings.showOverlay;
@@ -78,14 +109,16 @@ const STATUS = {
 };
 function renderState() {
   $("status").dataset.status = live.status;
-  $("status-text").textContent = live.message ?? STATUS[live.status];
+  $("status-text").textContent = preparing ?? live.message ?? STATUS[live.status];
   $("toggle").textContent = isActive() ? "Stop captions" : "Start captions";
-  $("toggle").disabled = live.status === "stopping";
+  $("toggle").disabled = Boolean(preparing) || live.status === "stopping";
+  $("speech").disabled = isActive() || Boolean(preparing);
+  $("target").disabled = Boolean(preparing);
   const missing = isActive() ? null : missingSetup(settings);
   const error = localError ?? missing ?? live.error;
   $("alert").hidden = !error;
   $("alert-text").textContent = error ?? "";
-  $("alert-settings").hidden = !/Settings|API key/.test(error ?? "");
+  $("alert-settings").hidden = !/in Settings|API key/.test(error ?? "");
   renderEmpty();
 }
 
@@ -208,12 +241,16 @@ function renderNotes() {
   const busy = generating?.sessionId === shownId;
   $("generate").textContent = busy ? "Cancel" : notes ? "Generate again" : "Generate meeting notes";
   $("generate").disabled = !busy && (!utterances.size || Boolean(generating));
+  $("generate").hidden = !settings.anthropicKey;
+  $("copy-prompt").disabled = !utterances.size;
   $("notes-actions").hidden = !notes;
   $("notes-hint").hidden = Boolean(notes) && !busy;
   $("notes-hint").textContent = busy
     ? "Writing notes. Keep this panel open until they appear."
     : utterances.size
-      ? "Claude turns the transcript into a summary, decisions, action items and open questions."
+      ? settings.anthropicKey
+        ? "Claude turns the transcript into a summary, decisions, action items and open questions."
+        : "Press Copy for Claude, then paste into claude.ai to get a summary, decisions and action items. With an Anthropic API key in Settings, notes are written here instead."
       : "Notes become available once something has been captioned.";
   $("notes").replaceChildren();
   if (!notes) return;
@@ -272,6 +309,7 @@ function download(name, text, type = "text/plain") {
 const fullTranscript = () => transcriptText([...utterances.values()]);
 $("copy-transcript").onclick = () => copy(fullTranscript());
 $("save-transcript").onclick = () => download(fileName(shown(), "transcript", "txt"), fullTranscript());
+$("copy-prompt").onclick = () => copy(notesPrompt(shown(), transcriptText([...utterances.values()], { translations: false })));
 $("copy-notes").onclick = () => copy(notesMarkdown(notes, shown()));
 $("save-md").onclick = () => download(fileName(shown(), "notes", "md"), notesMarkdown(notes, shown()), "text/markdown");
 $("save-txt").onclick = () => download(fileName(shown(), "notes", "txt"), notesText(notes, shown()));
@@ -327,6 +365,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
       localError = null;
       renderSettings();
       renderState();
+      renderNotes();
     });
   }
   if (area === "session" && changes.live) {

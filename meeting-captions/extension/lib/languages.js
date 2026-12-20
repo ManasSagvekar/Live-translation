@@ -1,4 +1,4 @@
-// Every code here is accepted by both Gladia and Deepgram Nova-3 multilingual.
+// Every code here is accepted by Gladia, Deepgram Nova-3 multilingual and Whisper.
 export const SPOKEN_LANGUAGES = [
   "ar", "bn", "bg", "ca", "zh", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "gu",
   "he", "hi", "hu", "id", "it", "ja", "kn", "ko", "lv", "lt", "mk", "ms", "mr", "no", "fa", "pl",
