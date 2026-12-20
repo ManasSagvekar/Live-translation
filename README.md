@@ -2,6 +2,8 @@
 
 Free live captions and translation for Google Meet, Microsoft Teams and Zoom calls in Chrome. Speech is recognised on your own computer, so the meeting is not uploaded, and you need no account or API key. No bot joins the call.
 
+**Use it now: https://meeting-captions.vercel.app**
+
 ![Live captions and Spanish translation beside a demo call](meeting-captions/store/screenshot-1-captions.png)
 
 ## Two ways to use it
@@ -16,7 +18,7 @@ Free live captions and translation for Google Meet, Microsoft Teams and Zoom cal
 
 Both need Chrome 139 or newer on a computer, and the meeting must be open in a Chrome tab. They cannot hear the Zoom or Teams desktop apps.
 
-**Website:** open it, press **Start captions**, choose the meeting's tab, and keep **Also share tab audio** on. Then press **Float captions** to keep the text in front of the meeting.
+**Website:** open https://meeting-captions.vercel.app, press **Start captions**, choose the meeting's tab, and keep **Also share tab audio** on. Then press **Float captions** to keep the text in front of the meeting.
 
 **Extension:** download this repository, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and choose `meeting-captions/extension`.
 

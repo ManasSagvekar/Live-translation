@@ -1,6 +1,6 @@
 // Runs the built website in real Chrome with the headers from vercel.json, and
 // captions another tab with real speech recognition.
-//   node test/web.mjs [--whisper]     SHOTS=<folder> for pictures
+//   node test/web.mjs [--whisper]     SHOTS=<folder> for pictures, SITE=https://... to test the live site
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -48,7 +48,8 @@ const http = createServer((request, response) => {
 });
 http.listen(4173, "127.0.0.1"); // always the same address, so the profile keeps what it downloaded
 await once(http, "listening");
-const site = "http://localhost:4173";
+const here = "http://localhost:4173";
+const site = process.env.SITE ?? here;
 
 const browser = await puppeteer.launch({
   executablePath: process.env.CHROME ?? "C:/Program Files/Google/Chrome/Application/chrome.exe",
@@ -72,7 +73,7 @@ const watchdog = setTimeout(() => {
 }, provider === "whisper" ? 900_000 : 110_000);
 try {
   const meeting = await browser.newPage();
-  await meeting.goto(`${site}/test-meeting`);
+  await meeting.goto(`${here}/test-meeting`);
   const page = await browser.newPage();
   page.on("pageerror", (error) => problems.push(error.message));
   page.on("console", (message) => message.type() === "error" && problems.push(message.text()));

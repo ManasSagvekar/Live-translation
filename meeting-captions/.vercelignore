@@ -1,0 +1,8 @@
+# Upload only what the website build needs.
+/*
+!/web
+!/extension
+!/scripts
+!/PRIVACY.md
+!/package.json
+!/vercel.json

@@ -30,11 +30,13 @@ With Chrome and Whisper, Chrome also translates for free on your computer.
 
 ## The website version
 
+Live at https://meeting-captions.vercel.app
+
 The same free captions without installing anything. People open the page in Chrome 139 or newer, press **Start captions**, choose the meeting's tab and keep **Also share tab audio** on. **Float captions** keeps the text in front of the meeting. Everything still runs on the visitor's own computer; the host only delivers the page.
 
 Compared with the extension, the meeting's tab has to be chosen each time, and there are no paid services and no Notes tab (use **Copy for Claude**).
 
-To put it online for free with Vercel:
+To update the live site, run `npx vercel deploy --prod` in this folder. To put your own copy online for free with Vercel:
 
 1. Sign in at https://vercel.com with GitHub, choose **Add New > Project**, and import this repository.
 2. Set **Root Directory** to `meeting-captions`, the folder that contains `vercel.json`. Leave everything else as it is, because that file holds the build and security settings.

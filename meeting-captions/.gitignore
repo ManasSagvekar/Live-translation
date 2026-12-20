@@ -5,3 +5,5 @@ demo-results/
 demo/.profile*/
 demo-shots/
 dist/
+
+.vercel
