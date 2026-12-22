@@ -346,3 +346,145 @@ test("free translation gets the source language, and its explanation reaches the
   assert.equal(events.find((e) => e.type === "translation").error, "Not downloaded yet");
   assert.match(events.find((e) => e.utterance?.kind === "gap").utterance.text, /About 3 s missing: this computer/);
 });
+
+test("Detect automatically: chooses the language, drops captions heard in the wrong one, and waits when unsure", async () => {
+  const { AutoProvider } = await import("../extension/providers/auto.js");
+  // A fake clock, recogniser, audio graph and language detector. Loudness stands for the language spoken.
+  let clock = 0;
+  const realNow = performance.now;
+  Object.defineProperty(performance, "now", { value: () => clock, configurable: true });
+  const installed = new Set(["es-ES", "fr-FR", "en-US"]);
+  const recognitions = [];
+  class FakeRecognition {
+    static available = async ({ langs }) => (installed.has(langs[0]) ? "available" : "downloadable");
+    constructor() {
+      recognitions.push(this);
+    }
+    start() {
+      setTimeout(() => this.onstart?.(), 0);
+    }
+    stop() {
+      setTimeout(() => this.onend?.(), 0);
+    }
+    abort() {
+      this.aborted = true;
+      setTimeout(() => this.onend?.(), 0);
+    }
+    say(transcript) {
+      this.onresult?.({ resultIndex: 0, results: [Object.assign([{ transcript }], { isFinal: true })] });
+    }
+  }
+  FakeRecognition.prototype.processLocally = true;
+  const played = [];
+  class FakeContext {
+    currentTime = 0;
+    async resume() {}
+    async close() {}
+    createMediaStreamDestination() {
+      return { stream: { getAudioTracks: () => [{}] } };
+    }
+    createBuffer() {
+      return { copyToChannel(data) {
+        this.data = data.slice();
+      } };
+    }
+  }
+  Object.assign(globalThis, {
+    SpeechRecognition: FakeRecognition,
+    AudioContext: FakeContext,
+    ConstantSourceNode: class { connect() {} start() {} },
+    AudioBufferSourceNode: class {
+      constructor(_, { buffer }) {
+        this.buffer = buffer;
+      }
+      connect() {}
+      start() {
+        played.push(this.buffer.data);
+      }
+    },
+  });
+  const LOUDNESS = { es: 0.2, fr: 0.3, en: 0.1, de: 0.4 };
+  const sureness = [];
+  class FakeEngine {
+    async load() {}
+    async detect(audio) {
+      const level = Math.max(...audio.map(Math.abs));
+      const language = Object.entries(LOUDNESS).find(([, l]) => Math.abs(l - level) < 0.01)?.[0] ?? "en";
+      return { language, sure: sureness.shift() ?? 0.95, speech: true };
+    }
+    close() {}
+  }
+  const finals = [];
+  const told = [];
+  const provider = new (class extends AutoProvider {
+    static Engine = FakeEngine;
+  })({ settings: {}, channels: 1, sampleRate: 16000 }, {
+    onPartial() {},
+    onFinal: (f) => finals.push(f.text),
+    onLanguage: (l) => told.push(`${l.language}:${l.state}`),
+    onClose: ({ reason }) => assert.fail(reason),
+  });
+  const settle = () => sleep(20);
+  const feed = async (level, seconds) => {
+    for (let i = 0; i < seconds * 20; i++) {
+      provider.send(Int16Array.from({ length: 800 }, () => level * 32767).buffer);
+      clock += 50;
+    }
+    await settle();
+  };
+  const sentence = async (language, seconds = 2) => {
+    await feed(LOUDNESS[language], seconds);
+    await feed(0, 1); // the pause that ends the sentence
+  };
+  const current = () => recognitions.at(-1);
+
+  try {
+    await provider.connect();
+    assert.deepEqual(told, ["null:listening"]);
+
+    // The first sentence decides the language, and is heard again by the recogniser for it.
+    await sentence("es");
+    assert.equal(current().lang, "es-ES");
+    assert.ok(played.length >= 40, "the first sentence is replayed");
+    current().say("hola a todos");
+    assert.deepEqual(finals, ["Hola a todos"], "a replayed sentence is known to be right");
+
+    // Someone switches to French. The Spanish recogniser makes nonsense of it, which is dropped.
+    await feed(0, 4); // after the replayed sentence has been heard
+    await feed(LOUDNESS.fr, 2);
+    current().say("nonsense in spanish");
+    await feed(0, 1);
+    assert.equal(current().lang, "fr-FR");
+    assert.ok(!finals.includes("Nonsense in spanish"));
+    current().say("bonjour");
+    assert.ok(finals.includes("Bonjour"));
+
+    // Unsure about one English sentence: its captions wait. A second one settles it.
+    await feed(0, 4);
+    sureness.push(0.6);
+    await feed(LOUDNESS.en, 2);
+    current().say("french nonsense");
+    await feed(0, 1);
+    assert.equal(current().lang, "fr-FR", "one unsure sentence is not enough");
+    assert.ok(!finals.includes("French nonsense"));
+    sureness.push(0.6);
+    await sentence("en");
+    assert.equal(current().lang, "en-US");
+    assert.ok(!finals.includes("French nonsense"), "the held caption was in the wrong language");
+
+    // German is not downloaded: the page is told, and nothing wrong is shown meanwhile.
+    clock += 10_000;
+    await sentence("de", 3);
+    assert.ok(told.includes("de:download"));
+    assert.equal(current().aborted, true);
+    installed.add("de-DE");
+    await sentence("de", 3);
+    assert.equal(current().lang, "de-DE");
+    assert.ok(told.includes("de:ready"));
+    await provider.stop();
+  } finally {
+    provider.close();
+    Object.defineProperty(performance, "now", { value: realNow, configurable: true });
+    for (const name of ["SpeechRecognition", "AudioContext", "ConstantSourceNode", "AudioBufferSourceNode"]) delete globalThis[name];
+  }
+});

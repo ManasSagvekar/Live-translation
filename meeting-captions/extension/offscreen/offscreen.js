@@ -2,7 +2,7 @@
 // worker cannot do because Chrome shuts it down when idle.
 import { AudioCapture } from "./audio.js";
 import { CaptionSession } from "./session.js";
-import { PROVIDERS } from "../providers/index.js";
+import { providerFor } from "../providers/index.js";
 import { ClaudeTranslator } from "../lib/claude.js";
 import { ChromeTranslator } from "../lib/on-device.js";
 import { isOwnPage } from "../lib/safety.js";
@@ -22,7 +22,7 @@ async function start({ streamId, settings }) {
   if (session) throw new Error("Captions are already running.");
   session = new CaptionSession({
     settings,
-    Provider: PROVIDERS[settings.provider],
+    Provider: providerFor(settings),
     translator: makeTranslator(settings),
     emit,
     onFatal: (error) => chrome.runtime.sendMessage({ type: "capture-ended", error: error.message }),

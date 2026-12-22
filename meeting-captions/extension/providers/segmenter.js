@@ -50,6 +50,11 @@ export class Segmenter {
     return this.current && this.current.loud >= SHORTEST ? join(this.current.blocks) : null;
   }
 
+  /** When the speech so far began, in seconds. Null when nobody is talking. */
+  get started() {
+    return this.current ? this.current.first * STEP_SECONDS : null;
+  }
+
   /** Ends the current stretch now. */
   flush() {
     const { current } = this;

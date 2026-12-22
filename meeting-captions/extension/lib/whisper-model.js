@@ -1,5 +1,30 @@
 // The versions are fixed and every file is checked, so what runs is exactly what was tested.
 export const WHISPER = {
+  // Only tells which language is spoken, for Detect automatically. Chrome does the captions.
+  base: {
+    id: "onnx-community/whisper-base",
+    revision: "27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c",
+    dtype: { encoder_model: "fp16", decoder_model_merged: "int8" },
+    // The decoder runs one step per sentence, which the processor does quickly.
+    device: { encoder_model: "webgpu", decoder_model_merged: "wasm" },
+    detectOnly: true,
+    bytes: 99_000_000,
+    sha256: {
+      "added_tokens.json": "9715fd2243b6f06a5858b5e32950d2853f73dd5bc201aafcf76f5082a2d8acd1",
+      "config.json": "f4d0608f7d918166da7edb3e188de5ef1bfe70d9802e785d271fd88111e9cf4b",
+      "generation_config.json": "61070cf8de25b1e9256e8e102ded49d8d24a8369ed36ef84fdf21549e68125a0",
+      "merges.txt": "2df2990a395e35e8dfbc7511e08c12d56018d8d04691e0133e5d63b21e154dc6",
+      "normalizer.json": "bf1c507dc8724ca9cf9903640dacfb69dae2f00edee4f21ceba106a7392f26dd",
+      "preprocessor_config.json": "a6a76d28c93edb273669eb9e0b0636a2bddbb1272c3261e47b7ca6dfdbac1b8d",
+      "quantize_config.json": "6e0e27f293a5c17ff2ca8046f06079c0120aa2ede6456faac8ec4b3203471a55",
+      "special_tokens_map.json": "e67ae3a0aaa99abcd9f187138e12db1f65c16a14761c50ef10eef2c174a7a691",
+      "tokenizer.json": "27fc476bfe7f17299480be2273fc0608e4d5a99aba2ab5dec5374b4482d1a566",
+      "tokenizer_config.json": "2e036e4dbacfdeb7242c7d4ec4149f4a16e86026048f94d1637e3a8ee9c6a573",
+      "vocab.json": "50d6a919f0a0601d56a04eb583c780d18553aa388254ba3158eb6a00f13e2c1a",
+      "onnx/encoder_model_fp16.onnx": "ffba51b20185377c1b89362b1128148d0132de936a32b200af973da2a11a5369",
+      "onnx/decoder_model_merged_int8.onnx": "fa3ef9902734ce5ae6f9ef2bdb2ba9a6c4b5785b09f4f420ce036573dc9d090b",
+    },
+  },
   small: {
     id: "onnx-community/whisper-small",
     revision: "36050c46d777d46dc4b5f43f6d90574fc38f8732",

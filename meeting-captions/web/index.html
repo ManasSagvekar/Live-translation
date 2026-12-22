@@ -15,7 +15,8 @@
     <main>
       <header>
         <h1>Meeting Captions</h1>
-        <p>Free live captions and translation for a meeting in another browser tab. Speech is recognised on your own computer, so your meeting is never uploaded.</p>
+        <p class="computer">Free live captions and translation for a meeting in another browser tab. Speech is recognised on your own computer, so your meeting is never uploaded.</p>
+        <p class="phone">Free live captions and translation of what your phone hears: a conversation, or a meeting playing nearby.</p>
       </header>
       <div id="unsupported" class="alert" role="alert" hidden></div>
 
@@ -24,26 +25,30 @@
           <p id="status" role="status"><span class="dot"></span><span id="status-text">Ready</span></p>
           <div id="notice">
             <p>This turns what everyone in the meeting says into text and saves it in this browser. Many places require everyone's consent, so tell them first.</p>
+            <p class="phone"><b>On phones, the audio leaves your phone.</b> Phone browsers cannot recognise speech by themselves, so what the microphone hears is sent to your phone's speech service: Google on Android, Apple on iPhone. On a computer, everything stays on the computer.</p>
             <button id="accept" class="primary">I understand</button>
           </div>
           <button id="toggle" class="primary" hidden>Start captions</button>
+          <div id="heard" role="status" hidden></div>
           <div id="alert" class="alert" role="alert" hidden></div>
           <button id="float" hidden>Float captions over other windows</button>
 
-          <label class="field">Speech recognition
+          <label class="field computer">Speech recognition
             <select id="provider">
               <option value="chrome">Chrome (fast, one language)</option>
               <option value="whisper">Whisper (Arabic, mixed languages)</option>
             </select>
           </label>
           <label class="field" data-provider="chrome">Spoken language <select id="speechLanguage"></select></label>
+          <p class="hint phone">Detect automatically works on computers. On a phone, choose the language.</p>
           <details data-provider="whisper">
             <summary>Languages you expect to hear</summary>
             <div id="spoken"></div>
           </details>
           <p class="hint" data-provider="whisper">Downloads 564 MB the first time and needs a fast graphics card. Captions arrive a few seconds late.</p>
-          <label class="field">Translate to <select id="targetLanguage"></select></label>
-          <label class="check"><input type="checkbox" id="includeMic" /> Caption my microphone too</label>
+          <label class="field" id="target-row">Translate to <select id="targetLanguage"></select></label>
+          <p class="hint" id="no-translation" hidden>This browser cannot translate on the device yet. Chrome on a computer can, and so can Chrome 161 or newer on some Android phones.</p>
+          <label class="check computer"><input type="checkbox" id="includeMic" /> Caption my microphone too</label>
         </section>
 
         <section id="transcript" aria-label="Transcript">
@@ -54,7 +59,12 @@
           <div id="scroller" tabindex="0" role="region" aria-label="Transcript text">
             <div id="empty">
               <p>How it works</p>
-              <ol>
+              <ol class="phone">
+                <li>Put the phone where it can hear: in a conversation, or next to the speaker of the device running the meeting.</li>
+                <li>Choose the language being spoken, and press <b>Start captions</b>. Allow the microphone when asked.</li>
+                <li>Keep this page open. The screen stays on while captions run.</li>
+              </ol>
+              <ol class="computer">
                 <li>Join your meeting in another Chrome tab. The Zoom and Teams desktop apps do not work.</li>
                 <li>Press <b>Start captions</b>, choose the meeting's tab, and keep <b>Also share tab audio</b> on.</li>
                 <li>Press <b>Float captions</b> to keep them in front of your meeting.</li>

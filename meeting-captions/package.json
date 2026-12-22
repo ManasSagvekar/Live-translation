@@ -8,6 +8,8 @@
     "demo": "node demo/demo.mjs",
     "build:web": "node scripts/build-web.mjs",
     "test:web": "node test/web.mjs",
+    "demo:languages": "node test/languages.mjs",
+    "test:phone": "node test/phone.mjs",
     "package": "node scripts/package.mjs",
     "store-images": "node store/make-images.mjs",
     "test": "node --test test/unit.test.mjs",

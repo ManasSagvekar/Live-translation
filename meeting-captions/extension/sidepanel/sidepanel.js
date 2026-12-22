@@ -2,7 +2,7 @@ import { loadSettings, missingSetup, saveSettings } from "../lib/settings.js";
 import { TARGET_LANGUAGES, byName, isRightToLeft, languageName } from "../lib/languages.js";
 import { listSessions, loadNotes, loadTranscript, saveNotes } from "../lib/transcript-store.js";
 import { fileName, formatTime, notesMarkdown, notesPrompt, notesSections, notesText, transcriptText } from "../lib/export.js";
-import { CHROME_SPEECH_LANGUAGES, downloadMissing } from "../lib/on-device.js";
+import { CHROME_SPEECH_LANGUAGES, downloadMissing, missingDownloads, speechVariant } from "../lib/on-device.js";
 import { isOwnPage } from "../lib/safety.js";
 import { describeClaudeError, generateNotes } from "../lib/claude.js";
 
@@ -23,6 +23,7 @@ let notes = null;
 let generating = null; // { sessionId, controller }
 let preparing = null; // what is being downloaded
 let localError = null; // found in the panel itself, so not part of the live state
+let needs = new Map(); // heard language to the downloads it still needs
 
 const shown = () => sessions.find((s) => s.id === shownId);
 const isActive = () => live.status !== "idle";
@@ -30,13 +31,13 @@ const isActive = () => live.status !== "idle";
 // ---------- Controls ----------
 
 $("target").append(new Option("Off", ""), ...byName(TARGET_LANGUAGES).map(({ code, name }) => new Option(name, code)));
-$("speech").append(...byName(CHROME_SPEECH_LANGUAGES).map(({ code, name }) => new Option(name, code)));
+$("speech").append(new Option("Detect automatically", "auto"), ...byName(CHROME_SPEECH_LANGUAGES).map(({ code, name }) => new Option(name, code)));
 $("speech").onchange = () => saveSettings({ speechLanguage: $("speech").value });
 
 $("accept").onclick = () => saveSettings({ acceptedNotice: true });
 
 /** Downloads missing languages. Must be called directly from a click. Returns whether everything is ready. */
-async function prepare(wanted) {
+async function prepare(wanted, again = "One more language has to be downloaded. Press Start captions again.") {
   let left = 0;
   localError = null;
   try {
@@ -44,7 +45,7 @@ async function prepare(wanted) {
       preparing = text;
       renderState();
     });
-    if (left) localError = "One more language has to be downloaded. Press Start captions again.";
+    if (left) localError = again;
   } catch (error) {
     localError = error.message;
   }
@@ -92,6 +93,7 @@ $("toggle").onclick = async () => {
 };
 
 function renderSettings() {
+  needs.clear(); // the translation language may have changed
   $("notice").hidden = settings.acceptedNotice;
   $("toggle").hidden = !settings.acceptedNotice;
   $("speech-row").hidden = settings.provider !== "chrome";
@@ -123,7 +125,37 @@ function renderState() {
   $("alert").hidden = !error;
   $("alert-text").textContent = error ?? "";
   $("alert-settings").hidden = !/in Settings|API key|another speech service/.test(error ?? "");
+  renderHeard();
   renderEmpty();
+}
+
+/** What Detect automatically hears, with a button when that language's speech or translation still has to be downloaded. */
+async function renderHeard() {
+  const heard = isActive() ? Object.values(live.heard ?? {}) : [];
+  for (const { language, state } of heard) {
+    const variant = language && state !== "unsupported" && speechVariant(language);
+    if (variant && !needs.has(language)) needs.set(language, await missingDownloads({ ...settings, speechLanguage: variant }));
+  }
+  $("heard").hidden = !heard.length;
+  $("heard").replaceChildren(
+    ...heard.map(({ speaker, language, state }) => {
+      const name = language && languageName(language);
+      const missing = needs.get(language) ?? [];
+      if (state === "listening") return make("p", { className: "hint", textContent: `${speaker}: listening for the language…` });
+      if (state === "ready" && !missing.length) return make("p", { className: "hint", textContent: `${speaker}: ${name}` });
+      if (state === "unsupported") {
+        return make("p", { className: "hint", textContent: `${speaker}: ${name} heard. Chrome cannot caption it; choose Whisper in Settings for it.` });
+      }
+      const button = make("button", { className: "primary", textContent: `Download ${name}` });
+      button.onclick = async () => {
+        await prepare({ ...settings, speechLanguage: speechVariant(language) }, `One more download is needed. Press Download ${name} again.`);
+        needs.delete(language);
+        renderHeard();
+      };
+      const what = state === "ready" ? `${name} heard. Its translation is not downloaded yet.` : `${name} heard, but not downloaded yet.`;
+      return make("div", { className: "download" }, make("p", { textContent: `${speaker}: ${what}` }), button);
+    }),
+  );
 }
 
 // ---------- Transcript ----------

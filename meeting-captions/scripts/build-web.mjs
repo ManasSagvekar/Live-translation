@@ -11,14 +11,14 @@ const SHARED = [
   "lib/export.js", "lib/languages.js", "lib/on-device.js", "lib/safety.js", "lib/settings.js", "lib/storage.js",
   "lib/transcript-store.js", "lib/ui.css", "lib/whisper-engine.js", "lib/whisper-model.js",
   "offscreen/audio.js", "offscreen/pcm-worklet.js", "offscreen/session.js", "offscreen/whisper-worker.js",
-  "providers/chrome.js", "providers/provider.js", "providers/segmenter.js", "providers/whisper.js",
+  "providers/auto.js", "providers/chrome.js", "providers/provider.js", "providers/segmenter.js", "providers/whisper.js",
   "vendor/transformers.js", "vendor/ort-wasm-simd-threaded.asyncify.mjs", "vendor/ort-wasm-simd-threaded.asyncify.wasm",
   "THIRD-PARTY-NOTICES.txt",
 ];
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
-for (const file of ["index.html", "app.js", "app.css"]) cpSync(path.join(root, "web", file), path.join(out, file));
+for (const file of ["index.html", "app.js", "app.css", "phone.js"]) cpSync(path.join(root, "web", file), path.join(out, file));
 for (const file of SHARED) cpSync(path.join(root, "extension", file), path.join(out, file));
 
 /** Just enough Markdown for PRIVACY.md: headings, paragraphs, lists, tables, bold and links. */

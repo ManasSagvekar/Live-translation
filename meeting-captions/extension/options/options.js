@@ -25,6 +25,7 @@ for (const radio of document.getElementsByName("provider")) {
   radio.checked = radio.value === settings.provider;
   radio.onchange = () => save({ provider: radio.value });
 }
+$("speechLanguage").append(new Option("Detect automatically", "auto"));
 for (const { code, name } of byName(CHROME_SPEECH_LANGUAGES)) $("speechLanguage").append(new Option(name, code));
 for (const id of ["speechLanguage", "whisperModel"]) {
   $(id).value = settings[id];

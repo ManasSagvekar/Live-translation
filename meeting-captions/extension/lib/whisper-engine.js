@@ -29,6 +29,11 @@ export class WhisperEngine {
     return this.#ask({ type: "transcribe", audio, languages }, [audio.buffer]);
   }
 
+  /** Resolves to { language, sure, speech }: the language, how sure (0 to 1), and whether it was speech. */
+  detect(audio, languages) {
+    return this.#ask({ type: "detect", audio, languages }, [audio.buffer]);
+  }
+
   #ask(message, transfer = []) {
     if (!this.worker) return Promise.reject(new Error("Whisper was stopped."));
     return new Promise((resolve, reject) => {

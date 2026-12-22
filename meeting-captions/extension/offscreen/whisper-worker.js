@@ -17,7 +17,7 @@ async function load({ model: size }) {
   const adapter = await navigator.gpu?.requestAdapter({ powerPreference: "high-performance" });
   if (!adapter) throw new Error("Whisper needs a graphics card that Chrome can use.");
   const chosen = WHISPER[size];
-  const { id, revision, dtype } = chosen;
+  const { id, revision, dtype, device = "webgpu", detectOnly } = chosen;
   const sizes = new Map();
   const onProgress = (p) => {
     sizes.set(p.file, [p.loaded, p.total]);
@@ -28,14 +28,20 @@ async function load({ model: size }) {
   env.fetch = verifiedFetch((...args) => fetch(...args), onProgress);
   const [processor, tokenizer, model] = await Promise.all([
     AutoProcessor.from_pretrained(id, { revision }),
-    AutoTokenizer.from_pretrained(id, { revision }),
-    WhisperForConditionalGeneration.from_pretrained(id, { revision, dtype, device: "webgpu" }),
+    detectOnly ? null : AutoTokenizer.from_pretrained(id, { revision }),
+    WhisperForConditionalGeneration.from_pretrained(id, { revision, dtype, device }),
   ]);
   const { lang_to_id, decoder_start_token_id, no_timestamps_token_id } = model.generation_config;
   const languageIds = new Map(Object.entries(lang_to_id).map(([token, n]) => [token.slice(2, -2), n]));
   const noSpeechId = no_timestamps_token_id - 1; // the order is the same in every Whisper vocabulary
   parts = { processor, tokenizer, model, languageIds, noSpeechId, start: BigInt(decoder_start_token_id) };
   // The first run prepares the graphics card, which is slow. The second shows the real speed.
+  if (detectOnly) {
+    await detect(new Float32Array(16_000), ["en"]);
+    const before = performance.now();
+    await detect(new Float32Array(16_000), ["en"]);
+    return { seconds: (performance.now() - before) / 1000 };
+  }
   const sentence = { min_new_tokens: 15, max_new_tokens: 15 };
   await transcribe(new Float32Array(16_000), ["en"], sentence);
   const before = performance.now();
@@ -43,10 +49,10 @@ async function load({ model: size }) {
   return { seconds: (performance.now() - before) / 1000, graphics: [adapter.info.vendor, adapter.info.architecture].filter(Boolean).join(" ") };
 }
 
-async function transcribe(audio, languages, trial = null) {
-  const { processor, tokenizer, model, languageIds, noSpeechId, start } = parts;
+/** One step of the decoder gives both the language and whether this is speech at all. */
+async function firstStep(audio, languages) {
+  const { processor, model, languageIds, noSpeechId, start } = parts;
   const { input_features } = await processor(audio);
-  // One step of the decoder gives both the language and whether this is speech at all.
   // The slow step. The library does it inside generate(), but running it here lets both steps share it.
   const { encoder_outputs } = await model._prepare_encoder_decoder_kwargs_for_generation({
     model_inputs: { input_features },
@@ -57,7 +63,23 @@ async function transcribe(audio, languages, trial = null) {
   const allowed = languages.filter((code) => languageIds.has(code));
   const candidates = allowed.length ? allowed : [...languageIds.keys()];
   const language = candidates.reduce((best, code) => (scores[languageIds.get(code)] > scores[languageIds.get(best)] ? code : best));
-  if (!trial && probability(scores, noSpeechId) > NO_SPEECH) {
+  // How sure it is, among the languages it could choose from.
+  const top = Math.max(...candidates.map((code) => scores[languageIds.get(code)]));
+  const sum = candidates.reduce((total, code) => total + Math.exp(scores[languageIds.get(code)] - top), 0);
+  return { input_features, encoder_outputs, language, sure: 1 / sum, speech: probability(scores, noSpeechId) <= NO_SPEECH };
+}
+
+/** Which language is spoken, how sure that is (0 to 1), and whether it is speech at all. */
+async function detect(audio, languages) {
+  const { encoder_outputs, language, sure, speech } = await firstStep(audio, languages);
+  encoder_outputs.dispose();
+  return { language, sure, speech };
+}
+
+async function transcribe(audio, languages, trial = null) {
+  const { tokenizer, model } = parts;
+  const { input_features, encoder_outputs, language, speech } = await firstStep(audio, languages);
+  if (!trial && !speech) {
     encoder_outputs.dispose();
     return { text: "", language };
   }
@@ -78,7 +100,8 @@ let work = Promise.resolve();
 onmessage = ({ data }) => {
   work = work.then(async () => {
     try {
-      const result = data.type === "load" ? await load(data) : await transcribe(data.audio, data.languages);
+      const result =
+        data.type === "load" ? await load(data) : data.type === "detect" ? await detect(data.audio, data.languages) : await transcribe(data.audio, data.languages);
       postMessage({ type: "done", id: data.id, ...result });
     } catch (error) {
       postMessage({ type: "failed", id: data.id, error: error.message });

@@ -89,7 +89,7 @@ try {
     const { local } = await import("./lib/storage.js");
     const { settings, sessions } = await local.get(["settings", "sessions"]);
     await local.remove(["settings", "sessions"]);
-    if (settings) await local.set({ settings: { whisperDownloaded: settings.whisperDownloaded } });
+    if (settings) await local.set({ settings: { whisperDownloaded: settings.whisperDownloaded, speechLanguage: "en-US" } });
     return sessions?.length;
   });
   await page.reload();
@@ -110,7 +110,7 @@ try {
   await page.evaluate(async () => {
     const { local } = await import("./lib/storage.js");
     const { settings } = await local.get("settings");
-    await local.set({ settings: { ...settings, targetLanguage: "es" } });
+    await local.set({ settings: { ...settings, targetLanguage: "es", speechLanguage: "en-US" } });
   });
   await page.reload();
   await ready();

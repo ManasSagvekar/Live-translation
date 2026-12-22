@@ -1,3 +1,4 @@
+import { AutoProvider } from "./auto.js";
 import { ChromeProvider } from "./chrome.js";
 import { WhisperProvider } from "./whisper.js";
 import { GladiaProvider } from "./gladia.js";
@@ -10,3 +11,7 @@ export const PROVIDERS = {
   gladia: GladiaProvider,
   deepgram: DeepgramProvider,
 };
+
+/** Chrome's recognition with Detect automatically uses a small Whisper model to choose the language. */
+export const providerFor = (settings) =>
+  settings.provider === "chrome" && settings.speechLanguage === "auto" ? AutoProvider : PROVIDERS[settings.provider];

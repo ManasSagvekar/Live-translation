@@ -1,7 +1,11 @@
+import { TARGET_LANGUAGES } from "./languages.js";
+
+const ownLanguage = (globalThis.navigator?.language ?? "en").split("-")[0];
+
 export const DEFAULT_SETTINGS = {
   acceptedNotice: false, // the notice about consent, shown before the first use
   provider: "chrome", // runs on this computer, free, no key
-  speechLanguage: "en-US", // Chrome only: it recognises one language at a time
+  speechLanguage: "auto", // Chrome only: "auto" works out each sentence's language; or one language such as "en-US"
   whisperModel: "large",
   whisperDownloaded: {}, // for example { large: true }
   gladiaKey: "",
@@ -10,7 +14,7 @@ export const DEFAULT_SETTINGS = {
   rememberKeys: true, // false: keys are held in memory only and forgotten when Chrome closes
   // Languages you expect to hear (all services except Chrome). Two or more turns on per-sentence detection.
   spokenLanguages: ["en", "ar", "es", "hi", "fr"],
-  targetLanguage: "", // "" means no translation
+  targetLanguage: TARGET_LANGUAGES.includes(ownLanguage) ? ownLanguage : "en", // "" means no translation
   translator: "auto", // "auto": the provider's own translation if it has one; "claude": always Claude
   includeMic: false,
   identifySpeakers: true, // Deepgram only

@@ -94,6 +94,8 @@ export class CaptionSession {
         onTranslation: own((t) => this.#providerTranslation(t)),
         onGap: own(({ id, start, end, reason }) => this.#gap(`gap-${this.epoch}-${id}`, start + this.offset, end + this.offset, reason)),
         onClose: own(({ reason }) => this.#lost(reason)),
+        onStatus: own((message) => this.emit({ type: "status", status: "connecting", message })),
+        onLanguage: own(({ channel, language, state }) => this.emit({ type: "language", ...this.#label({ channel, speaker: null }), language: cleanLanguage(language), state })),
       },
     );
     this.provider = provider;

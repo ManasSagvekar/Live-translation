@@ -65,7 +65,20 @@ body.float p { font-size: clamp(18px, 4.4vw, 34px); line-height: 1.3; margin-top
 body.float .original { font-size: .7em; display: block; }
 body.float .partial { color: var(--muted); }
 
+#heard { display: grid; gap: 8px; }
+#heard .download { display: grid; gap: 8px; padding: 12px; background: var(--bg); border-radius: 20px; animation: pop .45s var(--spring); }
+body:not(.on-phone) .phone, body.on-phone .computer { display: none !important; }
+
 @media (max-width: 800px) {
   #app { grid-template-columns: minmax(0, 1fr); }
-  main { padding: 20px 16px; }
+  main { padding: 20px 16px calc(20px + env(safe-area-inset-bottom)); }
+  #bubbles i:nth-child(1) { width: 220px; height: 220px; }
+  #scroller { height: 55vh; padding: 14px; border-radius: 22px; }
+  #lines li, #partials li { font-size: 18px; }
+}
+/* Touch screens: large targets, and 16 px text so phones do not zoom in when a field is touched. */
+@media (pointer: coarse) {
+  button, select, input:not([type="checkbox"], [type="radio"]) { min-height: 44px; font-size: 16px; }
+  input[type="checkbox"] { width: 22px; height: 22px; }
+  #toggle, #accept { min-height: 52px; }
 }

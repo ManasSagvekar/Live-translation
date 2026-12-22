@@ -11,6 +11,13 @@ export const CHROME_SPEECH_LANGUAGES = [
 /** "en-US" to "en", as the translator and the transcript use it. */
 export const baseLanguage = (code) => code.split("-")[0].replace("cmn", "zh");
 
+/** The Chrome speech language for "es": the region this browser prefers, or the first offered. Null when none. */
+export function speechVariant(language) {
+  const options = CHROME_SPEECH_LANGUAGES.filter((code) => baseLanguage(code) === language);
+  const preferred = (globalThis.navigator?.languages ?? []).map((l) => l.toLowerCase());
+  return options.find((code) => preferred.includes(code.toLowerCase())) ?? options[0] ?? null;
+}
+
 const speechOptions = (language) => ({ langs: [language], processLocally: true });
 
 /** "available", "downloadable", "downloading" or "unavailable". */
@@ -27,7 +34,8 @@ export async function translationState(sourceLanguage, targetLanguage) {
 export async function missingDownloads(settings) {
   const missing = [];
   const { provider, speechLanguage, spokenLanguages, targetLanguage: target } = settings;
-  if (provider === "chrome" && (await speechState(speechLanguage)) !== "available") {
+  // With Detect automatically, each language is offered for download when it is first heard.
+  if (provider === "chrome" && speechLanguage !== "auto" && (await speechState(speechLanguage)) !== "available") {
     missing.push({
       name: `${languageName(speechLanguage)} speech`,
       state: await speechState(speechLanguage),
@@ -37,7 +45,7 @@ export async function missingDownloads(settings) {
     });
   }
   if (target && usesChromeTranslation(settings)) {
-    const sources = provider === "chrome" ? [baseLanguage(speechLanguage)] : spokenLanguages;
+    const sources = provider !== "chrome" ? spokenLanguages : speechLanguage === "auto" ? [] : [baseLanguage(speechLanguage)];
     for (const source of sources.filter((s) => !sameLanguage(s, target))) {
       const state = await translationState(source, target);
       if (state === "available") continue;
@@ -98,7 +106,7 @@ export class ChromeTranslator {
         throw Object.assign(new Error(`Translation ${pair} is ${state}`), {
           forUser: state === "unavailable"
             ? `Chrome cannot translate ${languageName(sourceLanguage)} to ${languageName(targetLanguage)}.`
-            : `${languageName(targetLanguage)} is not downloaded yet. Choose it under Translate to.`,
+            : `Translation from ${languageName(sourceLanguage)} to ${languageName(targetLanguage)} is not downloaded yet.`,
         });
       }
       const created = Translator.create({ sourceLanguage, targetLanguage });

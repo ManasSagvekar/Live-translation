@@ -5,7 +5,7 @@ import { TARGET_LANGUAGES, byName } from "../lib/languages.js";
 
 // Live state is in storage.session because Chrome can stop this worker at any
 // time. The side panel reads it and follows changes.
-const IDLE = { status: "idle", tabId: null, origin: null, sessionId: null, message: null, error: null };
+const IDLE = { status: "idle", tabId: null, origin: null, sessionId: null, message: null, error: null, heard: {} };
 const getLive = async () => ({ ...IDLE, ...(await chrome.storage.session.get("live")).live });
 let liveQueue = Promise.resolve();
 /** Changes run one at a time. `patch` may be a function of the current state; a falsy result changes nothing. */
@@ -112,7 +112,7 @@ async function stop(error = null) {
   if (live.status !== "idle") await endSession(live.sessionId);
   if (live.tabId !== null) toOverlay(live.tabId, { type: "overlay-remove" });
   // Keep the session id so the panel goes on showing the finished transcript.
-  await setLive({ status: "idle", tabId: null, message: null, error });
+  await setLive({ status: "idle", tabId: null, message: null, error, heard: {} });
 }
 
 const toOverlay = (tabId, message) => chrome.tabs.sendMessage(tabId, message).catch(() => {});
@@ -177,6 +177,10 @@ async function onCaptionEvent(event) {
     await appendUtterance(live.sessionId, event.utterance).catch(reportStorageError);
   } else if (event.type === "translation") {
     await setTranslation(live.sessionId, event).catch(reportStorageError);
+  } else if (event.type === "language") {
+    // The language Detect automatically hears on each channel, for the side panel.
+    const { channel, speaker, language, state } = event;
+    await setLive((current) => current.status !== "idle" && { heard: { ...current.heard, [channel]: { speaker, language, state } } });
   }
 }
 

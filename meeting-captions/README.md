@@ -11,13 +11,13 @@ You need Chrome 139 or newer on a computer.
 1. Open `chrome://extensions` and turn on **Developer mode** (top right).
 2. Click **Load unpacked** and choose the `extension` folder (not the folder above it).
 3. Click the puzzle icon in the toolbar and pin **Meeting Captions**.
-4. Open your meeting, click the **Meeting Captions** icon, read the notice, choose the **Spoken language**, and press **Start captions**. The first time, Chrome downloads that language.
+4. Open your meeting, click the **Meeting Captions** icon, read the notice, choose your language under **Translate to**, and press **Start captions**. **Spoken language** starts on **Detect automatically**, which finds out what each person speaks. The first time, it downloads about 100 MB of detection files. When a language that is not on this computer yet is heard, the panel offers a **Download** button for it.
 
 That is all you need. You can change the speech service in **Settings**:
 
 | Service | Cost | Good for | Limits |
 | --- | --- | --- | --- |
-| **Chrome** (default) | Free, no key | Words appear as they are spoken | You choose one language per meeting. 20 options, no Arabic. No punctuation. |
+| **Chrome** (default) | Free, no key | Words appear as they are spoken. Detect automatically follows changes of language. | 20 languages, no Arabic. No punctuation. With Detect automatically, the first words after a change of language can take a moment. |
 | **Whisper** | Free, no key | Arabic, and meetings in several languages | 564 MB download. Captions a few seconds late. Needs a fast graphics card. |
 | Gladia | Key from https://app.gladia.io | Mixed languages on any computer | Audio goes to Gladia |
 | Deepgram | Key from https://console.deepgram.com | Telling speakers apart | Audio goes to Deepgram. Translation needs an Anthropic key. |
@@ -35,6 +35,8 @@ Live at https://meeting-captions.vercel.app
 The same free captions without installing anything. People open the page in Chrome 139 or newer, press **Start captions**, choose the meeting's tab and keep **Also share tab audio** on. **Float captions** keeps the text in front of the meeting. Everything still runs on the visitor's own computer; the host only delivers the page.
 
 Compared with the extension, the meeting's tab has to be chosen each time, and there are no paid services and no Notes tab (use **Copy for Claude**).
+
+**On phones** (Chrome on Android, Safari on iPhone) the page captions what the phone's microphone hears, because phones cannot capture another app's sound. Phone browsers cannot recognise speech on the device, so the audio goes to the phone's speech service, Google or Apple. The page says so and asks the visitor to agree before it starts. On a phone, the visitor chooses the spoken language, floating captions are not offered, and translation needs Chrome 161 or newer on Android. Phones were checked only by emulating them in Chrome on a computer (`npm run test:phone`).
 
 Every push to `main` updates it. To put your own copy online for free with Vercel:
 
@@ -95,6 +97,18 @@ You can also press Alt+Shift+C on the meeting tab to start and stop. Change the 
 
 Errors from the recorder are at `chrome://extensions` → Meeting Captions → **offscreen/offscreen.html**.
 
+## How Detect automatically works
+
+Chrome's recognition on the computer listens for one language at a time, so a small Whisper model (`whisper-base`, 99 MB, files checked against fixed SHA-256 values) checks which language each sentence is in:
+
+1. The audio is cut into sentences at pauses. Sentences shorter than 1.2 seconds are not judged.
+2. If the model is at least 80% sure of a new language, the captions switch at once. If it is less sure, they switch after two sentences in a row agree.
+3. On a switch, the last few seconds of audio are replayed into a recogniser for the new language, so the first sentence is not lost.
+4. Captions are shown only once the audio they come from has been checked, so a sentence heard in the wrong language is dropped rather than shown as nonsense.
+5. A language that is not downloaded yet is reported, with a button to download its speech and translation files.
+
+In tests with recorded speakers, the model picked the right language about 84% of the time per sentence, in about half a second. When it was wrong, it was usually unsure, and the second rule caught that.
+
 ## How it works
 
 ```
@@ -123,6 +137,7 @@ extension/
   providers/
     provider.js               The contract for a speech service
     chrome.js                 Chrome's own recognition, on this computer
+    auto.js                   Detect automatically: Chrome's recognition, switched by a Whisper language check
     whisper.js, segmenter.js  Whisper, on this computer
     gladia.js, deepgram.js    Online services
     index.js                  List of providers
@@ -163,6 +178,8 @@ npm test                        # logic, under a second
 npm run test:e2e                # real Chrome against stand-in services, about 20 s
 node test/e2e.mjs deepgram      # the same for Deepgram
 npm run test:web                # the website in real Chrome with real speech, about a minute
+npm run demo:languages          # Spanish, French, English and German speakers, about 3 minutes (DEBUG=1 shows each check)
+npm run test:phone              # the website as an Android phone and an iPhone, with Chrome's online speech, about a minute
 npm run test:security           # attacks it in real Chrome, about a minute
 node test/shipped.mjs           # shipped version against the real services, with a made-up key
 npm run build:vendor            # after upgrading a bundled library
