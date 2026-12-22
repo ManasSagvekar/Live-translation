@@ -21,7 +21,7 @@
       <div id="unsupported" class="alert" role="alert" hidden></div>
 
       <div id="app">
-        <section id="controls" aria-label="Controls">
+        <section id="controls" class="glass" aria-label="Controls">
           <p id="status" role="status"><span class="dot"></span><span id="status-text">Ready</span></p>
           <div id="notice">
             <p>This turns what everyone in the meeting says into text and saves it in this browser. Many places require everyone's consent, so tell them first.</p>
@@ -35,7 +35,7 @@
 
           <label class="field computer">Speech recognition
             <select id="provider">
-              <option value="chrome">Chrome (fast, one language)</option>
+              <option value="chrome">Chrome (fast, detects the language)</option>
               <option value="whisper">Whisper (Arabic, mixed languages)</option>
             </select>
           </label>
@@ -56,7 +56,7 @@
             <h2>Transcript</h2>
             <select id="sessions" aria-label="Meeting" hidden></select>
           </div>
-          <div id="scroller" tabindex="0" role="region" aria-label="Transcript text">
+          <div id="scroller" class="glass" tabindex="0" role="region" aria-label="Transcript text">
             <div id="empty">
               <p>How it works</p>
               <ol class="phone">

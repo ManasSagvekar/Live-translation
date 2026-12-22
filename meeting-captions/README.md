@@ -97,6 +97,10 @@ You can also press Alt+Shift+C on the meeting tab to start and stop. Change the 
 
 Errors from the recorder are at `chrome://extensions` → Meeting Captions → **offscreen/offscreen.html**.
 
+## Design
+
+Both the website and the extension share `extension/lib/ui.css`: a dark green background with slowly drifting green and yellow glows, under "liquid glass" panels. These are see-through surfaces made with `backdrop-filter: blur() saturate()`, with a lit top edge (inset shadows) and yellow glass buttons. Only the large panels blur, not each caption, so the effect stays light. The glows pause while captions run. People who turn on **Reduce transparency**, and browsers without blur, get solid panels. The caption box on the meeting page is glass too, so the video shows through it softly while the text stays readable.
+
 ## How Detect automatically works
 
 Chrome's recognition on the computer listens for one language at a time, so a small Whisper model (`whisper-base`, 99 MB, files checked against fixed SHA-256 values) checks which language each sentence is in:

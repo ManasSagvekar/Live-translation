@@ -4,7 +4,9 @@ Free live captions and translation for Google Meet, Microsoft Teams and Zoom cal
 
 ### [Open Meeting Captions](https://meeting-captions.vercel.app)
 
-![The website captioning a demo call in English, with Spanish translation](meeting-captions/store/website.png)
+![The website, in its green liquid glass design, captioning a demo call in English with Spanish translation](meeting-captions/store/website.png)
+
+The website and extension use a "liquid glass" look: see-through panels that blur the glowing background, with lit edges and yellow glass buttons. If you turn on **Reduce transparency** in your system settings, the panels are solid instead.
 
 ## Use the website
 
@@ -21,6 +23,8 @@ Many places require everyone's consent before a conversation is transcribed. Tel
 
 ## On a phone
 
+<img src="meeting-captions/store/phone.png" alt="The website on an iPhone-sized screen, captioning speech from the microphone" width="280" align="right" />
+
 Open https://meeting-captions.vercel.app in Chrome on Android, or Safari on iPhone. Put the phone near the conversation, or near a computer playing the meeting, and press **Start captions**.
 
 Phones work differently from computers:
@@ -30,6 +34,8 @@ Phones work differently from computers:
 - **The phone listens through its microphone.** Phones cannot capture the sound of a meeting app.
 - **Keep the page open, with the screen on.** The page tries to keep the screen awake, but captions stop if you switch apps or lock the phone.
 - **Translation works only in Chrome 161 or newer on Android.** On other phones, the page shows captions without translation.
+
+<br clear="right" />
 
 ## Or use the Chrome extension
 
